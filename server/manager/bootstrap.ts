@@ -29,7 +29,13 @@ import { createAuditEvent } from '../repositories/audit'
 import { createCustomRole, listRoles, type Role } from '../repositories/roles'
 import { serializeCollabAwareWrite } from '../repositories/rowWriteEvents'
 import { getSetupStatus } from '../repositories/setup'
-import { createUserInvitationToken, storeUserInvitation, userHasPendingInvitation } from '../repositories/userInvitations'
+import {
+  accountStateByEmail,
+  createUserInvitationToken,
+  storeUserInvitation,
+  userHasPendingInvitation,
+  type AccountState,
+} from '../repositories/userInvitations'
 import { findUserByEmail } from '../repositories/users'
 
 export const CUSTOMER_ROLE_SLUG = 'customer'
@@ -189,4 +195,26 @@ export async function reissueInvitation(
     }
     return invite(tx, req, origin, email, role.id)
   })
+}
+
+export const CustomerStatusBodySchema = Type.Object({
+  email: Type.String({ maxLength: 320 }),
+}, { additionalProperties: false })
+
+export interface CustomerStatus {
+  /** True once bootstrap has created the site. */
+  siteCreated: boolean
+  /** `pending`: invited, link still usable; `expired`: invited, link too old. */
+  customer: AccountState
+  invitationExpiresAt: string | null
+}
+
+/**
+ * Whether the customer has chosen their password yet. Read-only: the
+ * host's dashboard asks on every visit.
+ */
+export async function customerStatus(db: DbClient, body: { email: string }): Promise<CustomerStatus> {
+  const email = normalizedEmail(body.email, 'email')
+  const [setup, account] = await Promise.all([getSetupStatus(db), accountStateByEmail(db, email)])
+  return { siteCreated: setup.hasSite, customer: account.state, invitationExpiresAt: account.invitationExpiresAt }
 }

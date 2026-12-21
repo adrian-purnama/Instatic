@@ -70,6 +70,33 @@ export async function userInvitationIsLive(db: DbClient, token: string): Promise
   return rows.length > 0
 }
 
+/**
+ * An account's sign-in state by address, for the host's dashboard. Read-only.
+ * `pending`/`expired`: invited, not accepted, link usable or not.
+ */
+export type AccountState = 'none' | 'pending' | 'expired' | 'active' | 'suspended'
+
+export async function accountStateByEmail(
+  db: DbClient,
+  email: string,
+  now = Date.now(),
+): Promise<{ state: AccountState; invitationExpiresAt: string | null }> {
+  // SQLite keeps the expiry as ISO text, Postgres as a timestamp.
+  const { rows } = await db<{ status: string; invitation_hash: string | null; invitation_expires_at: string | Date | null }>`
+    select status, invitation_hash, invitation_expires_at from users
+     where email_normalized = ${email.toLowerCase()} and deleted_at is null
+     limit 1
+  `
+  const row = rows[0]
+  if (!row) return { state: 'none', invitationExpiresAt: null }
+  if (row.invitation_hash !== null) {
+    const expiry = row.invitation_expires_at === null ? Number.NaN : new Date(row.invitation_expires_at).getTime()
+    const invitationExpiresAt = Number.isNaN(expiry) ? null : new Date(expiry).toISOString()
+    return { state: expiry > now ? 'pending' : 'expired', invitationExpiresAt }
+  }
+  return { state: row.status === 'active' ? 'active' : 'suspended', invitationExpiresAt: null }
+}
+
 /** Is this account an invitation that has not been accepted yet (live or expired)? */
 export async function userHasPendingInvitation(db: DbClient, userId: string): Promise<boolean> {
   const { rows } = await db<{ id: string }>`

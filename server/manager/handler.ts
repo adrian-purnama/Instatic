@@ -37,7 +37,15 @@ import {
 } from './fsUtil'
 import { exclusive, serialized } from './lock'
 import { createLoginLink, findOwnerUserId, redeemLoginLink } from './loginLinks'
-import { BootstrapBodySchema, BootstrapError, InvitationBodySchema, bootstrapSite, reissueInvitation } from './bootstrap'
+import {
+  BootstrapBodySchema,
+  BootstrapError,
+  CustomerStatusBodySchema,
+  InvitationBodySchema,
+  bootstrapSite,
+  customerStatus,
+  reissueInvitation,
+} from './bootstrap'
 import { configuredPublicOrigin } from '../auth/security'
 import { hashCachePath, restoreStagingPath, stagedDatabasePath, stagedFilesDir } from './paths'
 import { discardPendingRestore, hasPendingRestore, readRestoreError, writePendingRestore } from './pending'
@@ -176,6 +184,8 @@ export const tryServeManager: RouteHandler = async (req, runtime, url, pathname)
 
   if (resource === 'invitations' && rest.length === 0 && method === 'POST') return handleReissueInvitation(ctx)
 
+  if (resource === 'customer-status' && rest.length === 0 && method === 'POST') return handleCustomerStatus(ctx)
+
   if (resource === 'pending-restore' && rest.length === 0 && method === 'DELETE') {
     return serialized(async () => {
       if (!hasPendingRestore(ctx.managerDir)) {
@@ -283,6 +293,20 @@ async function handleReissueInvitation(ctx: Context): Promise<Response> {
   if (typeof origin !== 'string') return origin
   try {
     return jsonResponse(await reissueInvitation(ctx.runtime.db, ctx.req, origin, body), { status: 201, headers: NO_STORE })
+  } catch (err) {
+    return bootstrapFailure(err)
+  }
+}
+
+/**
+ * Has the customer chosen their password? Read-only; POST so the address
+ * travels in the body, never in a URL that proxies log.
+ */
+async function handleCustomerStatus(ctx: Context): Promise<Response> {
+  const body = await readJsonBody(ctx.req, CustomerStatusBodySchema, MAX_OPTIONS_BYTES)
+  if (!body) return badBody()
+  try {
+    return jsonResponse(await customerStatus(ctx.runtime.db, body), { headers: NO_STORE })
   } catch (err) {
     return bootstrapFailure(err)
   }

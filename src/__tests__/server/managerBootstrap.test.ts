@@ -1,6 +1,7 @@
 /**
  * Integration tests — Manager API bootstrap (`POST /bootstrap`,
- * `POST /invitations`) and the `INSTATIC_PUBLIC_SETUP=off` switch.
+ * `POST /invitations`, `POST /customer-status`) and the
+ * `INSTATIC_PUBLIC_SETUP=off` switch.
  *
  * Real handlers on a real SQLite file in a temp directory.
  */
@@ -152,6 +153,36 @@ describe('Manager API: invitations', () => {
     const active = await call('/invitations', { email: BODY.customerEmail })
     expect(active.status).toBe(409)
     expect((await active.json()).error).toBe('already-active')
+  })
+})
+
+describe('Manager API: customer status', () => {
+  it('follows the customer from no site to an active account', async () => {
+    const before = await (await call('/customer-status', { email: BODY.customerEmail })).json()
+    expect(before).toEqual({ siteCreated: false, customer: 'none', invitationExpiresAt: null })
+
+    await call('/bootstrap', BODY)
+    const invited = await call('/customer-status', { email: 'JANE@example.com' })
+    expect(invited.status).toBe(200)
+    expect(invited.headers.get('cache-control')).toBe('no-store')
+    const pending = await invited.json()
+    expect(pending.siteCreated).toBe(true)
+    expect(pending.customer).toBe('pending')
+    expect(Date.parse(pending.invitationExpiresAt)).toBeGreaterThan(Date.now())
+
+    await db`update users set invitation_expires_at = '2000-01-01T00:00:00.000Z' where email_normalized = 'jane@example.com'`
+    expect((await (await call('/customer-status', { email: BODY.customerEmail })).json()).customer).toBe('expired')
+
+    await db`update users set status = 'active', invitation_hash = null, invitation_expires_at = null where email_normalized = 'jane@example.com'`
+    const active = await (await call('/customer-status', { email: BODY.customerEmail })).json()
+    expect(active).toEqual({ siteCreated: true, customer: 'active', invitationExpiresAt: null })
+  })
+
+  it('needs the token and a valid address, and changes nothing', async () => {
+    expect((await call('/customer-status', { email: BODY.customerEmail }, null)).status).toBe(404)
+    expect((await call('/customer-status', { email: 'not an address' })).status).toBe(400)
+    await call('/customer-status', { email: BODY.customerEmail })
+    expect(await findUserByEmail(db, BODY.customerEmail)).toBeNull()
   })
 })
 
