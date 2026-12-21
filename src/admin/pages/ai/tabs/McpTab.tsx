@@ -40,6 +40,7 @@ import { WorkspaceSection } from '@admin/shared/SettingsWorkspace/WorkspaceSecti
 import dialogStyles from '../../../shared/dialogs/SiteCreateDialog/SiteCreateDialog.module.css'
 import styles from '@admin/shared/SettingsWorkspace/SettingsWorkspace.module.css'
 import mcpStyles from './McpTab.module.css'
+import { BRAND } from '@admin/brand'
 
 const TTL_OPTIONS: Array<{ value: string; label: string }> = [
   { value: '30', label: '30 days' },
@@ -203,7 +204,7 @@ function OAuthSetupPanel({
         <div className={styles.settingsDetailIdentity}>
           <span className={styles.detailEyebrow}>Hosted OAuth</span>
           <h2 id="mcp-oauth-title">Connect a remote client</h2>
-          <p>Claude, ChatGPT, and remote agents authorize through Instatic.</p>
+          <p>Claude, ChatGPT, and remote agents authorize through {BRAND.name}.</p>
         </div>
       </header>
 
@@ -223,7 +224,7 @@ function OAuthSetupPanel({
         {overview && (
           overview.remoteAccess === 'local-only' ? (
             <Alert tone="warning" role="status" title="Available on this device only">
-              Hosted clients connect from the cloud. Publish Instatic at a public HTTPS URL before adding this connector.
+              Hosted clients connect from the cloud. Publish this site at a public HTTPS URL before adding this connector.
             </Alert>
           ) : (
             <Alert tone="success" role="status" title="Public HTTPS is ready">
@@ -243,7 +244,7 @@ function OAuthSetupPanel({
         <ol className={mcpStyles.steps}>
           <li>Open the client&apos;s connector settings and choose a custom MCP connector.</li>
           <li>Paste the URL above. Leave OAuth Client ID and Secret empty.</li>
-          <li>Choose Connect, then approve the requested capabilities in Instatic.</li>
+          <li>Choose Connect, then approve the requested capabilities in {BRAND.name}.</li>
         </ol>
         <OpenWorkspaceNote />
       </section>
@@ -370,7 +371,7 @@ function ConnectionDetail({
               : connection.authMode === 'oauth' ? 'Disconnect client' : 'Revoke token'}
           </span>
         </Button>
-        <p>This immediately prevents the client from calling Instatic tools.</p>
+        <p>This immediately prevents the client from calling {BRAND.name} tools.</p>
       </div>
     </article>
   )
@@ -540,7 +541,7 @@ function AccessTokenResultDialog({
     >
       <div className={mcpStyles.tokenBody}>
         <Alert tone="warning" role="status">
-          Copy this token now. Instatic stores only its hash and cannot show it again.
+          Copy this token now. {BRAND.name} stores only its hash and cannot show it again.
         </Alert>
         <CopyField label="Personal access token" value={accessToken} copyLabel="Copy token" />
         <div className={mcpStyles.setupResult}>
@@ -549,7 +550,7 @@ function AccessTokenResultDialog({
           <CopyField label="Command" value={claudeCommand} copyLabel="Copy command" />
         </div>
         <div className={mcpStyles.setupResult}>
-          <h3>Claude Desktop with local Instatic</h3>
+          <h3>Claude Desktop with a local site</h3>
           <p>
             Merge this entry into <code>claude_desktop_config.json</code>, then completely restart
             Claude Desktop. The bridge requires Node 18 or newer.

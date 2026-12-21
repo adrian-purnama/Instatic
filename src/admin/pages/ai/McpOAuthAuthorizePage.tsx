@@ -18,6 +18,7 @@ import {
   defaultMcpReadCapabilities,
 } from './tabs/mcpCapabilities'
 import styles from './McpOAuthAuthorizePage.module.css'
+import { BRAND } from '@admin/brand'
 
 export function McpOAuthAuthorizePage() {
   const location = useLocation()
@@ -108,7 +109,7 @@ export function McpOAuthAuthorizePage() {
                 <span className={styles.eyebrow}>Requesting client</span>
                 <h2 id="oauth-client-name">{data.clientName}</h2>
                 <p>
-                  After approval, Instatic sends a one-time authorization code to this registered callback.
+                  After approval, {BRAND.name} sends a one-time authorization code to this registered callback.
                 </p>
               </div>
               <code>{data.callbackUrl}</code>

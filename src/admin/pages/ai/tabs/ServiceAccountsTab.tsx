@@ -222,7 +222,7 @@ export function ServiceConsent() {
   }
 
   return <AdminPageLayout workspace="ai" mode="workspace">
-    <section className={cn(styles.consent, styles.stack, layout.detailCard)} aria-label="Connect Instatic CLI">
+    <section className={cn(styles.consent, styles.stack, layout.detailCard)} aria-label="Connect the CLI">
       {overview.loading && !overview.data ? <Text variant="muted">Loading connection…</Text> : valid ? <>
         <header className={directory.identityText}>
           <Text variant="muted" size="sm">CLI connection request</Text>

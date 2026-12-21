@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
-import { DatabaseSolidIcon } from 'pixel-art-icons/icons/database-solid'
 import type { CmsPublicSite } from '@core/persistence/auth'
 import panelStyles from '../AdminEntry.module.css'
 import styles from './PreAuthPanel.module.css'
+import { BRAND } from '@admin/brand'
 
 interface PreAuthPanelProps {
   publicSite: CmsPublicSite
@@ -15,9 +15,8 @@ interface PreAuthPanelProps {
  * then the screen's own form.
  *
  * Brand row: when the install has picked a favicon, it replaces the default
- * icon and the site name replaces "Instatic". When neither is set, the
- * default mark and product name stay, so a fresh clone still looks like
- * itself.
+ * icon and the site name replaces the brand name. When neither is set, the Fedier brand mark and
+ * name from `@admin/brand` show.
  */
 export function PreAuthPanel({ publicSite, title, children }: PreAuthPanelProps) {
   return (
@@ -33,11 +32,15 @@ export function PreAuthPanel({ publicSite, title, children }: PreAuthPanelProps)
               draggable={false}
             />
           ) : (
-            <div className={styles.brandIcon} aria-hidden="true">
-              <DatabaseSolidIcon size={16} />
-            </div>
+            <img
+              className={styles.brandFavicon}
+              src={BRAND.markUrl}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+            />
           )}
-          <span>{publicSite.name ?? 'Instatic'}</span>
+          <span>{publicSite.name ?? BRAND.name}</span>
         </div>
 
         <h1 id="admin-entry-title" className={panelStyles.title}>{title}</h1>

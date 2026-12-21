@@ -9,6 +9,7 @@
  */
 
 import type { Command } from '../types'
+import { BRAND } from '@admin/brand'
 
 export function getHelpCommands(): Command[] {
   return [
@@ -30,34 +31,34 @@ export function getHelpCommands(): Command[] {
     {
       id: 'help.documentation',
       title: 'Open documentation',
-      subtitle: 'View the Instatic docs',
+      subtitle: `Open ${BRAND.name} help`,
       group: 'help',
       iconName: 'book-open-solid',
       keywords: ['docs', 'documentation', 'help', 'guide', 'reference'],
       workspaces: ['any'],
       run: (ctx) => {
         ctx.closeSpotlight()
-        window.open('https://github.com/corebunch/instatic/blob/main/docs/', '_blank', 'noopener,noreferrer')
+        window.open(BRAND.helpUrl, '_blank', 'noopener,noreferrer')
       },
     },
 
     {
       id: 'help.reportIssue',
       title: 'Report an issue',
-      subtitle: 'Open GitHub Issues to report a bug or request a feature',
+      subtitle: 'Contact support to report a problem or ask for a feature',
       group: 'help',
       iconName: 'circle-alert-solid',
-      keywords: ['report', 'issue', 'bug', 'feedback', 'github'],
+      keywords: ['report', 'issue', 'bug', 'feedback', 'support'],
       workspaces: ['any'],
       run: (ctx) => {
         ctx.closeSpotlight()
-        window.open('https://github.com/corebunch/instatic/issues/new', '_blank', 'noopener,noreferrer')
+        window.open(BRAND.supportUrl, '_blank', 'noopener,noreferrer')
       },
     },
 
     {
       id: 'help.about',
-      title: 'About Instatic',
+      title: `About ${BRAND.name}`,
       subtitle: 'Version information and license',
       group: 'help',
       iconName: 'book-open-solid',
@@ -66,7 +67,7 @@ export function getHelpCommands(): Command[] {
       run: (ctx) => {
         ctx.closeSpotlight()
         // Navigate to About section in settings when available, else open docs
-        window.open('https://github.com/corebunch/instatic', '_blank', 'noopener,noreferrer')
+        window.open(BRAND.helpUrl, '_blank', 'noopener,noreferrer')
       },
     },
 

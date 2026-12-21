@@ -1,4 +1,5 @@
 import styles from './AppLoadingScreen.module.css'
+import { BRAND } from '@admin/brand'
 
 export function AppLoadingScreen() {
   return (
@@ -6,7 +7,7 @@ export function AppLoadingScreen() {
       className={styles.screen}
       role="status"
       aria-busy="true"
-      aria-label="Loading Instatic"
+      aria-label={`Loading ${BRAND.name}`}
     >
       <BanterLoader />
     </div>
