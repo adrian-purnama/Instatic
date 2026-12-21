@@ -37,6 +37,8 @@ import {
 } from './fsUtil'
 import { exclusive, serialized } from './lock'
 import { createLoginLink, findOwnerUserId, redeemLoginLink } from './loginLinks'
+import { BootstrapBodySchema, BootstrapError, InvitationBodySchema, bootstrapSite, reissueInvitation } from './bootstrap'
+import { configuredPublicOrigin } from '../auth/security'
 import { hashCachePath, restoreStagingPath, stagedDatabasePath, stagedFilesDir } from './paths'
 import { discardPendingRestore, hasPendingRestore, readRestoreError, writePendingRestore } from './pending'
 import { CommitTransferSchema, OpenTransferSchema, RestoreSnapshotSchema, type OpenTransferBody } from './schema'
@@ -170,6 +172,10 @@ export const tryServeManager: RouteHandler = async (req, runtime, url, pathname)
 
   if (resource === 'login-links' && rest.length === 0 && method === 'POST') return handleCreateLoginLink(ctx)
 
+  if (resource === 'bootstrap' && rest.length === 0 && method === 'POST') return handleBootstrap(ctx)
+
+  if (resource === 'invitations' && rest.length === 0 && method === 'POST') return handleReissueInvitation(ctx)
+
   if (resource === 'pending-restore' && rest.length === 0 && method === 'DELETE') {
     return serialized(async () => {
       if (!hasPendingRestore(ctx.managerDir)) {
@@ -237,6 +243,49 @@ export const tryServeManager: RouteHandler = async (req, runtime, url, pathname)
   }
 
   return notFound()
+}
+
+/**
+ * Invitation links are built from PUBLIC_ORIGIN, the address the customer
+ * will open, never from this request's host (the host calls over an
+ * internal network).
+ */
+function invitationOrigin(): string | Response {
+  return configuredPublicOrigin() ?? managerError(409, 'no-public-origin', 'Set PUBLIC_ORIGIN so invitation links can be built.')
+}
+
+function bootstrapFailure(err: unknown): Response {
+  if (err instanceof BootstrapError) return managerError(err.status, err.code, err.message)
+  throw err
+}
+
+const NO_STORE = { 'cache-control': 'no-store' }
+
+/** Set the site up for a customer. See `bootstrap.ts`. */
+async function handleBootstrap(ctx: Context): Promise<Response> {
+  const body = await readJsonBody(ctx.req, BootstrapBodySchema, MAX_OPTIONS_BYTES)
+  if (!body) return badBody()
+  const origin = invitationOrigin()
+  if (typeof origin !== 'string') return origin
+  try {
+    const result = await bootstrapSite(ctx.runtime.db, ctx.req, origin, body)
+    return jsonResponse(result, { status: result.siteCreated ? 201 : 200, headers: NO_STORE })
+  } catch (err) {
+    return bootstrapFailure(err)
+  }
+}
+
+/** A fresh invitation link for a customer who has not accepted yet. */
+async function handleReissueInvitation(ctx: Context): Promise<Response> {
+  const body = await readJsonBody(ctx.req, InvitationBodySchema, MAX_OPTIONS_BYTES)
+  if (!body) return badBody()
+  const origin = invitationOrigin()
+  if (typeof origin !== 'string') return origin
+  try {
+    return jsonResponse(await reissueInvitation(ctx.runtime.db, ctx.req, origin, body), { status: 201, headers: NO_STORE })
+  } catch (err) {
+    return bootstrapFailure(err)
+  }
 }
 
 /**

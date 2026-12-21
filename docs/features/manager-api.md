@@ -147,6 +147,24 @@ token already allows replacing the whole database, so a second factor would
 protect nothing here. The sign-in is recorded as `login.success` with
 `method: "manager-link"` in the audit log.
 
+### Bootstrap (hosting a site for a customer)
+
+Lets a host set a fresh site up before its address is public, so nobody can
+claim it first through the setup form. Code: `server/manager/bootstrap.ts`.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /bootstrap` | Body `{ "siteName", "ownerEmail", "customerEmail" }`. In one transaction, creates what is missing: the site, an Owner (`ownerEmail`, with a password nobody knows: open it with sign-in links), the `customer` role (every capability a role can hold except `plugins.install`: the customer runs the site but cannot upload, install or remove plugins), a starter homepage, and an invitation for `customerEmail` with that role. Returns `{ "siteCreated", "customer", "invitation" }`, `201` when the site was created, else `200`. `customer` is `invited` (no account before: `invitation` is `{ "link", "expiresAt" }`), `pending` (invited earlier, not accepted: no new link, the sent one keeps working) or `active`. Safe to call after every deploy. `409 no-public-origin` without `PUBLIC_ORIGIN`; `409 no-owner` when a site exists without an owner. |
+| `POST /invitations` | Body `{ "email" }`. A new invitation link for a customer who has not accepted; the old link stops working. `201 { "link", "expiresAt" }`. `409 needs-bootstrap` before bootstrap, `409 already-active` once accepted. |
+
+Invitation links are built from `PUBLIC_ORIGIN`, never from the request's
+host, and expire after 7 days. Responses carry `cache-control: no-store`.
+
+Set `INSTATIC_PUBLIC_SETUP=off` on hosted sites: `POST /admin/api/cms/setup`
+then answers `403`, and `GET /admin/api/cms/setup/status` reports
+`needsSetup: false`, so the admin shows its sign-in screen instead of the
+setup form.
+
 ### Files (read side, used by pull and by incremental push)
 
 | Method and path | Purpose |

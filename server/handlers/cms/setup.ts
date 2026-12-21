@@ -46,7 +46,10 @@ export async function handleSetupRoutes(req: Request, db: DbClient): Promise<Res
     if (req.method !== 'GET') return methodNotAllowed()
     // The sign-in page reads this to offer "Forgot password?" or explain why it cannot.
     const [status, resetAvailable] = await Promise.all([getSetupStatus(db), passwordResetAvailable(db, req)])
-    return jsonResponse({ ...status, passwordResetAvailable: resetAvailable })
+    // With public setup off, nobody may claim the site from the browser:
+    // the admin shows its sign-in screen until the host has set it up.
+    const needsSetup = status.needsSetup && publicSetupAllowed()
+    return jsonResponse({ ...status, needsSetup, passwordResetAvailable: resetAvailable })
   }
 
   if (url.pathname === `${CMS_API_PREFIX}/public-site`) {
@@ -56,6 +59,9 @@ export async function handleSetupRoutes(req: Request, db: DbClient): Promise<Res
 
   if (url.pathname === `${CMS_API_PREFIX}/setup`) {
     if (req.method !== 'POST') return methodNotAllowed()
+    if (!publicSetupAllowed()) {
+      return jsonResponse({ error: 'This site is set up by its host' }, { status: 403 })
+    }
     const status = await getSetupStatus(db)
     if (!status.needsSetup) {
       return jsonResponse({ error: 'Setup already complete' }, { status: 409 })
@@ -81,52 +87,83 @@ export async function handleSetupRoutes(req: Request, db: DbClient): Promise<Res
     if (password.length < MIN_PASSWORD_LENGTH) return badRequest(PASSWORD_TOO_SHORT_MESSAGE)
 
     return serializeCollabAwareWrite(async () => {
+      const passwordHash = await hashPassword(password)
       let homePageId = ''
-      const response = await db.transaction(async (tx) => {
-        await createSite(tx, siteName, newSiteShellStorage())
-        const owner = await createUser(tx, {
-          id: nanoid(),
-          email,
-          displayName,
-          passwordHash: await hashPassword(password),
-          roleId: 'owner',
-          allowOwnerRole: true,
-        })
-        await createAuditEvent(tx, {
-          actorUserId: null,
-          action: 'user.create',
-          targetType: 'user',
-          targetId: owner.id,
-          metadata: { roleId: 'owner', source: 'setup' },
-          ...requestAuditContext(req),
-        })
-        // Seed a starter homepage as a data_row in the 'pages' system table.
-        const rootNode = createNode('base.body')
-        const homePage: Page = {
-          id: nanoid(),
-          title: 'Home',
-          slug: 'index',
-          nodes: { [rootNode.id]: rootNode },
-          rootNodeId: rootNode.id,
-        }
-        homePageId = homePage.id
-        await createDataRow(
-          tx,
-          MAIN_SCOPE,
-          { id: homePage.id, tableId: 'pages', cells: pageToCells(homePage), slug: homePage.slug },
-          owner.id,
-          null,
-          { collabInternal: true },
-        )
-        return jsonResponse({ ok: true }, { status: 201 })
+      await db.transaction(async (tx) => {
+        homePageId = await seedSiteAndOwner(tx, req, { siteName, email, displayName, passwordHash })
       })
-      notifyShellWrite(MAIN_SCOPE.branchId)
-      notifyRowWrite({ branchId: MAIN_SCOPE.branchId, tableId: 'pages', rowIds: [homePageId], kind: 'create' })
-      return response
+      notifySetupWrites(homePageId)
+      return jsonResponse({ ok: true }, { status: 201 })
     })
   }
 
   return null
+}
+
+/**
+ * `INSTATIC_PUBLIC_SETUP=off` turns off first-run setup from the browser.
+ * A host that sets sites up through the Manager API (`POST /bootstrap`)
+ * uses it so nobody can claim a fresh site before the host does.
+ */
+export function publicSetupAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  return env.INSTATIC_PUBLIC_SETUP?.trim().toLowerCase() !== 'off'
+}
+
+export interface SeedSiteInput {
+  siteName: string
+  /** Trimmed and lowercased. */
+  email: string
+  displayName: string
+  passwordHash: string
+}
+
+/**
+ * Create the site, its first owner and a starter homepage, inside the
+ * caller's transaction. Returns the homepage id for {@link notifySetupWrites}.
+ * Shared by the public setup form and the Manager API's bootstrap.
+ */
+export async function seedSiteAndOwner(tx: DbClient, req: Request, input: SeedSiteInput): Promise<string> {
+  await createSite(tx, input.siteName, newSiteShellStorage())
+  const owner = await createUser(tx, {
+    id: nanoid(),
+    email: input.email,
+    displayName: input.displayName,
+    passwordHash: input.passwordHash,
+    roleId: 'owner',
+    allowOwnerRole: true,
+  })
+  await createAuditEvent(tx, {
+    actorUserId: null,
+    action: 'user.create',
+    targetType: 'user',
+    targetId: owner.id,
+    metadata: { roleId: 'owner', source: 'setup' },
+    ...requestAuditContext(req),
+  })
+  // Seed a starter homepage as a data_row in the 'pages' system table.
+  const rootNode = createNode('base.body')
+  const homePage: Page = {
+    id: nanoid(),
+    title: 'Home',
+    slug: 'index',
+    nodes: { [rootNode.id]: rootNode },
+    rootNodeId: rootNode.id,
+  }
+  await createDataRow(
+    tx,
+    MAIN_SCOPE,
+    { id: homePage.id, tableId: 'pages', cells: pageToCells(homePage), slug: homePage.slug },
+    owner.id,
+    null,
+    { collabInternal: true },
+  )
+  return homePage.id
+}
+
+/** Tell live editors about what {@link seedSiteAndOwner} wrote, after it commits. */
+export function notifySetupWrites(homePageId: string): void {
+  notifyShellWrite(MAIN_SCOPE.branchId)
+  notifyRowWrite({ branchId: MAIN_SCOPE.branchId, tableId: 'pages', rowIds: [homePageId], kind: 'create' })
 }
 
 interface PublicSiteIdentity {
