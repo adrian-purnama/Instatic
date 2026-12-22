@@ -59,6 +59,9 @@ import {
   ClearPageTemplateInputSchema,
   SetColorTokensInputSchema,
   SetFontTokensInputSchema,
+  DeleteCodeAssetInputSchema,
+  DeleteTokensInputSchema,
+  SetSiteSettingsInputSchema,
   SetTypeScaleInputSchema,
   SetSpacingScaleInputSchema,
   RenderSnapshotInputSchema,
@@ -85,6 +88,7 @@ const EXPECTED_SCHEMA_BY_TOOL = {
   site_read_code_asset: ReadCodeAssetInputSchema,
   site_write_code_asset: WriteCodeAssetInputSchema,
   site_patch_code_asset: PatchCodeAssetInputSchema,
+  site_delete_code_asset: DeleteCodeAssetInputSchema,
   site_inspect_code_runtime: InspectCodeRuntimeInputSchema,
   site_add_page: AddPageInputSchema,
   site_delete_page: DeletePageInputSchema,
@@ -97,6 +101,8 @@ const EXPECTED_SCHEMA_BY_TOOL = {
   site_set_font_tokens: SetFontTokensInputSchema,
   site_set_type_scale: SetTypeScaleInputSchema,
   site_set_spacing_scale: SetSpacingScaleInputSchema,
+  site_delete_tokens: DeleteTokensInputSchema,
+  site_set_settings: SetSiteSettingsInputSchema,
   site_render_snapshot: RenderSnapshotInputSchema,
 } as const
 

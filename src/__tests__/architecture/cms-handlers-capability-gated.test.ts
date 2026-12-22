@@ -106,6 +106,9 @@ const ALLOWLIST: ReadonlyMap<string, string> = new Map([
   ['data/attachments.ts', 'Uses requireDataAccess and resolveRowAccess to enforce data capability, table visibility and row read access.'],
   ['data/rows.ts', 'Uses requireData* helpers from data/access.ts (which call requireCapability).'],
   ['data/preview.ts', 'Uses requireDataAccess helper that wraps requireCapability.'],
+  ['data/tableWrites.ts', 'Table writes shared by data/tables.ts and the MCP data tools, which both check the capability first; no request handler.'],
+  ['data/rowWrites.ts', 'Row delete shared by data/rows.ts and the MCP data tools, which both resolve row access first; no request handler.'],
+  ['data/writeActor.ts', 'Type of who performs a data write; no handlers.'],
   ['data/schemas.ts', 'TypeBox schema definitions and publish-date validation; no handlers.'],
   ['data/index.ts', 'Sub-dispatcher; delegates to per-resource handlers that gate.'],
   // Dashboard sub-handlers — the dispatcher at dashboard/index.ts maps each

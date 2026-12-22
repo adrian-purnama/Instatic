@@ -22,7 +22,6 @@ import type { DataRow } from '@core/data/schemas'
 import { createAuditEvent } from '../../../repositories/audit'
 import {
   applyContentEntryCellsFilter,
-  emitContentEntryDeleted,
   emitContentEntryUpdated,
 } from '../../../publish/contentEvents'
 import {
@@ -31,7 +30,6 @@ import {
   listDataAuthorOptions,
   saveDataRowDraft,
   scheduleDataRowPublish,
-  softDeleteDataRow,
   updateDataRowAuthor,
   updateDataRowStatus,
   updateDataRowTable,
@@ -48,7 +46,6 @@ import { replacePageCells } from '@core/data/pageFromRow'
 import { userHasCapability } from '../../../auth/authz'
 import { keepPageStructuralCells } from '../../../writePolicy/pageStructuralCells'
 import { badRequest, jsonResponse, readValidatedBody } from '../../../http'
-import { bumpPublishVersionSerialized } from '../../../publish/publishState'
 import type { CmsHandlerOptions } from '../shared'
 import { CMS_API_PREFIX, requestAuditContext } from '../shared'
 import { runRouteTable, type Route, type RouteParams } from '../routeTable'
@@ -79,6 +76,7 @@ import {
   type RowCheck,
 } from '../../../auth/dataAccess'
 import { handleRowPreview } from './preview'
+import { deleteRow } from './rowWrites'
 import { isMainScope, type BranchScope } from '../../../branches/scope'
 
 // ---------------------------------------------------------------------------
@@ -106,7 +104,6 @@ function branchOnlyResponse(scope: BranchScope): Response | null {
 
 type DataRowAuditAction =
   | 'data.row.update'
-  | 'data.row.delete'
   | 'data.row.status'
   | 'data.row.move'
   | 'data.row.publish'
@@ -120,8 +117,6 @@ async function recordRowAuditEvent(
   user: AuthUser,
   req: Request,
   action: DataRowAuditAction,
-  // Only the identity fields are logged, so both a hydrated `DataRow` and the
-  // narrow `DeletedRowSummary` from a soft-delete satisfy this.
   row: Pick<DataRow, 'id' | 'tableId' | 'slug'>,
   extraMetadata?: Record<string, unknown>,
 ): Promise<void> {
@@ -260,22 +255,12 @@ async function handleRowItemDelete(
   const currentRow = await loadRowForAccess(db, scope, rowId, user, canEditDataRow)
   if (currentRow instanceof Response) return currentRow
 
-  const row = await softDeleteDataRow(db, scope, rowId, user.id)
+  const row = await deleteRow(db, scope, rowId, {
+    userId: user.id,
+    audit: requestAuditContext(req),
+    uploadsDir: options.uploadsDir,
+  })
   if (!row) return rowNotFound()
-  // Prune the baked public artefact — a deleted row must stop being served
-  // by Layer A, which reads the disk slot with no DB awareness (ISS-039) —
-  // along with the baked pages that list it through a loop over its table.
-  // Only main is served: a branch row never had an artefact or a cached route.
-  if (options.uploadsDir && isMainScope(scope)) {
-    await retractDataRowArtefacts(db, options.uploadsDir, row, { wasPublished: row.status === 'published' }).catch((err) => {
-      console.error('[publish:row] failed to remove artefact for deleted row', rowId, err)
-    })
-  }
-  // Layer B mirror of the artefact prune: a published row's route is
-  // retracted, so the render cache must stop serving it.
-  if (row.status === 'published' && isMainScope(scope)) await bumpPublishVersionSerialized()
-  await emitContentEntryDeleted(db, scope, rowId, { kind: 'user', userId: user.id })
-  await recordRowAuditEvent(db, user, req, 'data.row.delete', row)
   return jsonResponse({ row })
 }
 

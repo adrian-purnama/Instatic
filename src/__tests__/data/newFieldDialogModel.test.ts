@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { Value } from '@sinclair/typebox/value'
 import { DataFieldSchema } from '@core/data/schemas'
-import { fieldIdError, makeOption, slugifyOptionValue } from '@admin/pages/data/components/NewFieldDialog/newFieldDialogModel'
+import { fieldIdError, makeOption, slugifyOptionValue } from '@core/data/fieldIds'
 import {
   POST_TYPE_FIELD_FEATURED_MEDIA,
   POST_TYPE_FIELD_SEO_DESCRIPTION,

@@ -3,8 +3,9 @@
  * filtered to the connector's granted capabilities.
  *
  * Two execution classes are exposed:
- *   - server-resolved tools (content reads + `site_list_documents` +
- *     `site_read_styles`) run in-process and work with NO editor open;
+ *   - server-resolved tools (content reads, `site_list_documents`,
+ *     `site_read_styles`, media, custom tables and their rows, publish) run
+ *     in-process and work with NO editor open;
  *   - browser tools (structure edits, HTML/CSS authoring, design tokens, page
  *     lifecycle, content CRUD, code assets, live-DOM reads) are relayed to the
  *     connector owner's matching open Site or Content workspace via the live
@@ -30,7 +31,10 @@ import { siteTools } from '../tools/site'
 import { styleMcpTools } from './tools/styleTools'
 import { contextMcpTools } from './tools/contextTool'
 import { documentMcpTools } from './tools/documentTools'
-import { createPublishMcpTool, type McpPublishRuntime } from './tools/publishTool'
+import { createDataTableMcpTools } from './tools/dataTableTools'
+import { createPublishMcpTool } from './tools/publishTool'
+import { updateMediaMcpTool } from './tools/updateMediaTool'
+import type { McpToolRuntime } from './tools/toolRuntime'
 import { uploadMediaMcpTool } from './tools/uploadMediaTool'
 
 // Server-resolved site read tools whose handlers read the browser-posted
@@ -44,7 +48,7 @@ import { uploadMediaMcpTool } from './tools/uploadMediaTool'
 // the de-dup for any shared name.
 const MCP_EXCLUDED_TOOLS = new Set<string>(['site_list_tokens'])
 
-function allMcpTools(runtime?: McpPublishRuntime): AiTool[] {
+function allMcpTools(runtime?: McpToolRuntime): AiTool[] {
   // De-dup by tool name. Order matters: the headless MCP-specific + content
   // tools win over the site toolset for shared names, so the version that works
   // without an open editor is the one exposed.
@@ -54,6 +58,8 @@ function allMcpTools(runtime?: McpPublishRuntime): AiTool[] {
     ...documentMcpTools,
     createPublishMcpTool(runtime),
     uploadMediaMcpTool,
+    updateMediaMcpTool,
+    ...createDataTableMcpTools(runtime),
     ...contentTools,
     ...siteTools,
   ]
@@ -67,7 +73,7 @@ function allMcpTools(runtime?: McpPublishRuntime): AiTool[] {
 
 export function mcpToolsForCapabilities(
   capabilities: readonly CoreCapability[],
-  runtime?: McpPublishRuntime,
+  runtime?: McpToolRuntime,
 ): AiTool[] {
   return allMcpTools(runtime).filter((t) => toolAllowedForCapabilities(t, capabilities))
 }

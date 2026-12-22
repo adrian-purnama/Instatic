@@ -16,10 +16,24 @@
  * caller is TOLD, at author time, instead of finding an empty section in a
  * screenshot weeks later.
  */
+import {
+  CELL_FILTER_OPERATORS,
+  CELL_ORDER_PREFIX,
+  isCellFilterOperator,
+  parseCellFilter,
+  parseCellOrder,
+} from '@core/loops/cellFilter'
 import { loopSourceRegistry } from '@core/loops/registry'
 
+const DATA_ROWS_SOURCE_ID = 'data.rows'
+
 export interface ImportWarning {
-  kind: 'unknown-loop-source' | 'loop-missing-filter' | 'loop-empty' | 'loop-unknown-order-by'
+  kind:
+    | 'unknown-loop-source'
+    | 'loop-missing-filter'
+    | 'loop-empty'
+    | 'loop-unknown-order-by'
+    | 'loop-invalid-filter'
   /** Node the warning is about, so a caller can point at it. */
   nodeId: string
   message: string
@@ -107,25 +121,60 @@ export function warningsForNode(
     }]
   }
 
-  // A sort key is a column, not a cell. `data-order-by` accepts any string,
-  // silently falls back to the source default when it is not one of the
-  // declared options, and publishes a plausible-looking order that is not the
-  // one asked for — which reads as a content mistake rather than a wiring one.
-  const orderBy = typeof props.orderBy === 'string' ? props.orderBy.trim() : ''
-  const allowed = source.orderByOptions.map((option) => option.id)
-  if (orderBy && !allowed.includes(orderBy)) {
-    return [{
-      kind: 'loop-unknown-order-by',
-      nodeId,
-      message:
-        `Loop data-order-by "${orderBy}" is not a sort key for source "${sourceId}", so the `
-        + `rows will fall back to the source default. Valid values: ${allowed.join(', ')}. `
-        + 'A field you defined on the table is not one of them — to control the order, '
-        + 'create the rows in the order they should read.',
-    }]
-  }
+  // Only data rows have cells to sort or filter by.
+  const readsCells = sourceId === DATA_ROWS_SOURCE_ID
+  return [
+    ...orderByWarnings(nodeId, sourceId, props.orderBy, source.orderByOptions.map((option) => option.id), readsCells),
+    ...(readsCells ? cellFilterWarnings(nodeId, filters) : []),
+  ]
+}
 
-  return []
+/**
+ * `data-order-by` accepts any string and silently falls back to the source
+ * default when it is neither a declared option nor a `cell:<field id>` sort.
+ * That publishes a plausible-looking order that is not the one asked for,
+ * which reads as a content mistake rather than a wiring one.
+ */
+function orderByWarnings(
+  nodeId: string,
+  sourceId: string,
+  rawOrderBy: unknown,
+  allowed: readonly string[],
+  sortsByCell: boolean,
+): ImportWarning[] {
+  const orderBy = typeof rawOrderBy === 'string' ? rawOrderBy.trim() : ''
+  if (!orderBy || allowed.includes(orderBy)) return []
+  if (sortsByCell && parseCellOrder(orderBy)) return []
+  return [{
+    kind: 'loop-unknown-order-by',
+    nodeId,
+    message:
+      `Loop data-order-by "${orderBy}" is not a sort key for source "${sourceId}", so the `
+      + `rows will fall back to the source default. Valid values: ${allowed.join(', ')}`
+      + (sortsByCell
+        ? `, or "${CELL_ORDER_PREFIX}<field id>" to sort by a field you defined on the table.`
+        : '.'),
+  }]
+}
+
+/**
+ * A half-written cell condition does not empty the loop, it lists every row
+ * (see `parseCellFilter`), so the page looks fine and shows the wrong entries.
+ */
+function cellFilterWarnings(nodeId: string, filters: Record<string, unknown>): ImportWarning[] {
+  const { cellField, cellOperator, cellValue } = filters
+  if (!cellField && !cellOperator && !cellValue) return []
+
+  let problem = ''
+  if (!cellField) {
+    problem = 'has a filter without data-cell-field, so the filter is ignored and every row is listed'
+  } else if (cellOperator && !isCellFilterOperator(cellOperator)) {
+    problem = `data-cell-operator "${String(cellOperator)}" is not a known condition, so it is read as "is". `
+      + `Valid values: ${CELL_FILTER_OPERATORS.join(', ')}`
+  } else if (!parseCellFilter(filters)) {
+    problem = 'has data-cell-field without data-cell-value, so the filter is ignored and every row is listed'
+  }
+  return problem ? [{ kind: 'loop-invalid-filter', nodeId, message: `Loop ${problem}.` }] : []
 }
 
 /**
@@ -135,7 +184,7 @@ export function warningsForNode(
  * missing filter (see `dataRows.ts`, `if (!opts.tableId) return { items: [] }`).
  */
 function requiredFilterKeys(sourceId: string): string[] {
-  return sourceId === 'data.rows' ? ['tableId'] : []
+  return sourceId === DATA_ROWS_SOURCE_ID ? ['tableId'] : []
 }
 
 function knownSourceIds(): string {

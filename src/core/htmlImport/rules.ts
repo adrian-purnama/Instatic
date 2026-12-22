@@ -22,6 +22,8 @@ import { normalizeImportedText } from './text'
 import { normalizeIdentifierValue } from '@core/utils/identifier'
 import { normalizeAnchorTarget } from '@core/htmlAttributes'
 import { memberFormAction, PAIR_FORM_ACTION } from '@core/members'
+import { attr, enumAttr, normalizedAttr, numberAttr } from './attributes'
+import { mapLoopProps } from './loopProps'
 
 export interface ImportRule {
   /** CSS selector tested via `el.matches()`. */
@@ -88,38 +90,9 @@ function isPlaceholderHref(href: string): boolean {
   return href.trim() === '#'
 }
 
-function attr(el: Element, name: string): string {
-  return el.getAttribute(name) ?? ''
-}
-
-function normalizedAttr(el: Element, name: string): string {
-  return attr(el, name).trim().toLowerCase()
-}
-
 const IMAGE_LOADING_VALUES = ['lazy', 'eager'] as const
 const IMAGE_DECODING_VALUES = ['async', 'sync', 'auto'] as const
 const IMAGE_FETCH_PRIORITY_VALUES = ['auto', 'high', 'low'] as const
-
-/**
- * `{ [propName]: value }` when the attribute holds one of `allowed`
- * (case-insensitively), else `{}` so the module default applies.
- */
-function enumAttr<T extends string>(
-  el: Element,
-  attrName: string,
-  propName: string,
-  allowed: readonly T[],
-): Record<string, T> {
-  const value = normalizedAttr(el, attrName)
-  return (allowed as readonly string[]).includes(value) ? { [propName]: value as T } : {}
-}
-
-function numberAttr(el: Element, name: string, fallback: number = 0): number {
-  const raw = attr(el, name).trim()
-  if (!raw) return fallback
-  const value = Number(raw)
-  return Number.isFinite(value) ? value : fallback
-}
 
 function formControlFieldId(el: Element): string {
   return attr(el, 'data-instatic-field-id') || attr(el, 'name') || attr(el, 'id')
@@ -134,10 +107,6 @@ function formIdentifier(el: Element): string {
 
 function optionalFormIdentifier(el: Element): string {
   return normalizeIdentifierValue(attr(el, 'form'))
-}
-
-function integerAttr(el: Element, name: string, fallback: number, min: number): number {
-  return Math.max(min, Math.floor(numberAttr(el, name, fallback)))
 }
 
 function normalizeInputType(el: Element): typeof TEXT_INPUT_TYPES[number] {
@@ -155,25 +124,6 @@ function normalizeFormMethod(el: Element): 'get' | 'post' | 'dialog' {
 function submitLabel(el: Element): string {
   const label = el.tagName.toLowerCase() === 'input' ? attr(el, 'value') : normalizeImportedText(el.textContent ?? '')
   return label || 'Submit'
-}
-
-function mapLoopProps(el: Element): Record<string, unknown> {
-  const tableId = attr(el, 'data-table-id')
-  const customTag = attr(el, 'data-custom-tag')
-  const tag = attr(el, 'data-tag')
-  const direction = normalizedAttr(el, 'data-direction')
-  return {
-    sourceId: attr(el, 'data-source-id'),
-    filters: tableId ? { tableId } : {},
-    orderBy: attr(el, 'data-order-by'),
-    // No `data-direction`: the loop follows its source's default order.
-    ...(direction === 'asc' || direction === 'desc' ? { direction } : {}),
-    limit: integerAttr(el, 'data-limit', 10, 1),
-    offset: integerAttr(el, 'data-offset', 0, 0),
-    pagination: normalizedAttr(el, 'data-pagination') === 'infinite' ? 'infinite' : 'none',
-    pageSize: integerAttr(el, 'data-page-size', 10, 1),
-    ...(customTag ? { tag: 'custom', customTag } : tag ? { tag } : {}),
-  }
 }
 
 function mapOutletProps(el: Element): Record<string, unknown> {
@@ -204,6 +154,27 @@ export const HTML_TO_MODULE_RULES: ImportRule[] = [
     match: 'instatic-loop',
     map: (el) => ({ moduleId: 'base.loop', props: mapLoopProps(el) }),
     recurse: true,
+  },
+
+  // A form's status / success / error message → base.form-message (LEAF).
+  // Ahead of the generic tag rules, because the marker decides, not the tag.
+  // The form runtime writes a message as plain text, so nested markup would
+  // not outlive the first submit and is flattened here.
+  {
+    match: '[data-instatic-form-message]',
+    map: (el) => {
+      const declaredKind = normalizedAttr(el, 'data-instatic-form-message')
+      const kind = declaredKind === 'success' || declaredKind === 'error' ? declaredKind : 'status'
+      return {
+        moduleId: 'base.form-message',
+        props: {
+          formId: normalizeIdentifierValue(attr(el, 'data-instatic-form-id')),
+          kind,
+          fieldName: kind === 'error' ? attr(el, 'data-instatic-form-field') : '',
+          text: normalizeImportedText(el.textContent ?? ''),
+        },
+      }
+    },
   },
 
   // Headings / paragraphs / inline phrasing → base.text (LEAF).

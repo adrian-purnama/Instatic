@@ -21,20 +21,16 @@
  * pattern owns its own method-routing, body-parsing, and audit emission.
  */
 import type { DbClient } from '../../../db/client'
-import type { AuthUser } from '../../../repositories/users'
-import type { DataTable } from '@core/data/schemas'
 import { createAuditEvent } from '../../../repositories/audit'
 import {
   applyContentEntryCellsFilter,
   emitContentEntryCreated,
 } from '../../../publish/contentEvents'
 import {
-  createDataTable,
   getDataTable,
   listDataTablesWithCounts,
   softDeleteDataTable,
   updateDataTable,
-  appendDataTableFields,
   createDataRow,
   getDataRowBySlug,
   nextFreeDataRowSlug,
@@ -54,6 +50,7 @@ import {
   RowCreateBodySchema,
   type TablePatchBody,
 } from './schemas'
+import { appendTableFields, createTable, recordTableAuditEvent, TableSlugTakenError } from './tableWrites'
 import {
   forbidden,
   requireCustomTablesManager,
@@ -122,29 +119,6 @@ function buildTablePatch(
   if (Object.keys(update).length === 0) return { error: 'Table update is required' }
   update.updatedByUserId = actorUserId
   return update
-}
-
-type TableAuditAction =
-  | 'data.table.create'
-  | 'data.table.update'
-  | 'data.table.delete'
-  | 'data.table.access'
-
-async function recordTableAuditEvent(
-  db: DbClient,
-  user: AuthUser,
-  req: Request,
-  action: TableAuditAction,
-  table: DataTable,
-): Promise<void> {
-  await createAuditEvent(db, {
-    actorUserId: user.id,
-    action,
-    targetType: 'data_table',
-    targetId: table.id,
-    metadata: { slug: table.slug },
-    ...requestAuditContext(req),
-  })
 }
 
 // ---------------------------------------------------------------------------
@@ -217,27 +191,19 @@ async function handleTablesCollection(
     const body = await readValidatedBody(req, TableCreateBodySchema)
     if (!body) return badRequest('Invalid table payload')
 
-    const name = body.name.trim()
-    if (!name) return badRequest('Table name is required')
-
-    const singularLabel = body.singularLabel?.trim() || name.replace(/s$/i, '') || name
-    const pluralLabel = body.pluralLabel?.trim() || name
-    const slug = slugFromTitle(body.slug?.trim() || pluralLabel)
-
-    const table = await createDataTable(db, scope, {
-      name,
-      slug,
-      kind: body.kind === 'postType' ? 'postType' : 'data',
-      routeBase: body.routeBase,
-      singularLabel,
-      pluralLabel,
-      primaryFieldId: body.primaryFieldId?.trim() || undefined,
-      fields: normalizeDataTableFields(body.fields),
-      createdByUserId: user.id,
-      updatedByUserId: user.id,
-    })
-    await recordTableAuditEvent(db, user, req, 'data.table.create', table)
-    return jsonResponse({ table }, { status: 201 })
+    if (!body.name.trim()) return badRequest('Table name is required')
+    try {
+      const table = await createTable(
+        db,
+        scope,
+        { ...body, kind: body.kind === 'postType' ? 'postType' : 'data', fields: normalizeDataTableFields(body.fields) },
+        { userId: user.id, audit: requestAuditContext(req) },
+      )
+      return jsonResponse({ table }, { status: 201 })
+    } catch (err) {
+      if (err instanceof TableSlugTakenError) return jsonResponse({ error: err.message }, { status: 409 })
+      throw err
+    }
   }
 
   return methodNotAllowed()
@@ -287,9 +253,8 @@ async function handleTableItem(
       if (table.system && fields.some(field => field.builtIn)) {
         return badRequest('System tables cannot add built-in fields')
       }
-      const updated = await appendDataTableFields(db, scope, tableId, fields, user.id)
+      const updated = await appendTableFields(db, scope, tableId, fields, { userId: user.id, audit: requestAuditContext(req) })
       if (!updated) return jsonResponse({ error: 'Table not found' }, { status: 404 })
-      await recordTableAuditEvent(db, user, req, 'data.table.update', updated)
       return jsonResponse({ table: updated })
     }
 
@@ -307,7 +272,7 @@ async function handleTableItem(
     if (isMainScope(scope) && (updated.routeBase !== table.routeBase || updated.slug !== table.slug)) {
       await routeVisibilityChanged(uploadsDir)
     }
-    await recordTableAuditEvent(db, user, req, 'data.table.update', updated)
+    await recordTableAuditEvent(db, 'data.table.update', updated, { userId: user.id, audit: requestAuditContext(req) })
     return jsonResponse({ table: updated })
   }
 
@@ -315,7 +280,7 @@ async function handleTableItem(
     const deleted = await softDeleteDataTable(db, scope, tableId, user.id)
     if (!deleted) return jsonResponse({ error: 'Table cannot be deleted' }, { status: 409 })
     if (isMainScope(scope)) await routeVisibilityChanged(uploadsDir)
-    await recordTableAuditEvent(db, user, req, 'data.table.delete', deleted)
+    await recordTableAuditEvent(db, 'data.table.delete', deleted, { userId: user.id, audit: requestAuditContext(req) })
     return jsonResponse({ table: deleted })
   }
 
@@ -355,7 +320,7 @@ async function handleTableAccess(
   if (!(await setTableAccess(db, tableId, body.access, uploadsDir))) {
     return jsonResponse({ error: 'Table not found' }, { status: 404 })
   }
-  await recordTableAuditEvent(db, user, req, 'data.table.access', table)
+  await recordTableAuditEvent(db, 'data.table.access', table, { userId: user.id, audit: requestAuditContext(req) })
   return jsonResponse({ access: body.access })
 }
 

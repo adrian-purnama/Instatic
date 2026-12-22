@@ -77,6 +77,8 @@ export function describeLoopSources(tables: DataTableListItem[]) {
     usage: {
       loopElement: '<instatic-loop data-source-id="data.rows" data-table-id="<table id>" data-order-by="publishedAt" data-limit="3">...</instatic-loop>',
       direction: 'Omit data-direction to keep the source\'s own order (each source lists its defaultDirection). Add data-direction="asc" or "desc" only to override it.',
+      cellFilter: 'data.rows only, one condition per loop: add data-cell-field="<field id>" data-cell-operator="is|isNot|isTrue|isFalse|isSet|isEmpty" data-cell-value="<value>" (is and isNot need the value; for a select field it is the option id).',
+      cellOrder: 'data.rows only: data-order-by="cell:<field id>" sorts by a row\'s own field.',
       tokenSyntax: '{currentEntry.field}',
       invalidTokenSyntax: '{{post.field}}',
     },

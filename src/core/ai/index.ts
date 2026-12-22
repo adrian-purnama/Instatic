@@ -61,6 +61,7 @@ export {
   ReadCodeAssetInputSchema,
   WriteCodeAssetInputSchema,
   PatchCodeAssetInputSchema,
+  DeleteCodeAssetInputSchema,
   InspectCodeRuntimeInputSchema,
   AddPageInputSchema,
   DeletePageInputSchema,
@@ -73,6 +74,8 @@ export {
   SetFontTokensInputSchema,
   SetTypeScaleInputSchema,
   SetSpacingScaleInputSchema,
+  DeleteTokensInputSchema,
+  SetSiteSettingsInputSchema,
   RenderSnapshotInputSchema,
 } from './toolSchemas'
 export type {
@@ -95,6 +98,7 @@ export type {
   ReadCodeAssetInput,
   WriteCodeAssetInput,
   PatchCodeAssetInput,
+  DeleteCodeAssetInput,
   InspectCodeRuntimeInput,
   AddPageInput,
   DeletePageInput,
@@ -103,6 +107,8 @@ export type {
   SetPageTemplateInput,
   ClearPageTemplateInput,
   SetPageSeoInput,
+  DeleteTokensInput,
+  SetSiteSettingsInput,
 } from './toolSchemas'
 export {
   describeAgentDocuments,

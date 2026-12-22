@@ -59,6 +59,7 @@ describe('agent-tool-surface gate', () => {
     expect(toolNames).toContain('site_read_code_asset')
     expect(toolNames).toContain('site_write_code_asset')
     expect(toolNames).toContain('site_patch_code_asset')
+    expect(toolNames).toContain('site_delete_code_asset')
     expect(toolNames).toContain('site_inspect_code_runtime')
   })
 
@@ -71,6 +72,7 @@ describe('agent-tool-surface gate', () => {
   it('code asset write tools are stamped as mutating', () => {
     expect(stampedToolByName.get('site_write_code_asset')?.mutates).toBe(true)
     expect(stampedToolByName.get('site_patch_code_asset')?.mutates).toBe(true)
+    expect(stampedToolByName.get('site_delete_code_asset')?.mutates).toBe(true)
   })
 
   it('retired class-patch tools are absent', () => {
@@ -83,6 +85,11 @@ describe('agent-tool-surface gate', () => {
     expect(toolNames).toContain('site_set_font_tokens')
     expect(toolNames).toContain('site_set_type_scale')
     expect(toolNames).toContain('site_set_spacing_scale')
+    expect(toolNames).toContain('site_delete_tokens')
+  })
+
+  it('site settings tool is present', () => {
+    expect(toolNames).toContain('site_set_settings')
   })
 
   it('template tools are present', () => {
@@ -91,7 +98,7 @@ describe('agent-tool-surface gate', () => {
     expect(toolNames).toContain('site_set_page_seo')
   })
 
-  it('total tool count is 30 (document, HTML, node, CSS, code asset, page, page head, template, token, and snapshot tools)', () => {
-    expect(toolNames).toHaveLength(30)
+  it('total tool count is 33 (document, HTML, node, CSS, code asset, page, page head, template, token, settings, and snapshot tools)', () => {
+    expect(toolNames).toHaveLength(33)
   })
 })

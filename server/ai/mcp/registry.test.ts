@@ -34,6 +34,16 @@ describe('mcp registry', () => {
     expect(tools.some((t) => t.execution === 'browser')).toBe(true)
   })
 
+  it('offers table creation only with data.custom.tables.manage', () => {
+    const without = mcpToolsForCapabilities(FULL).map((t) => t.name)
+    expect(without).not.toContain('data_create_table')
+    expect(without).not.toContain('data_add_fields')
+
+    const granted = mcpToolsForCapabilities([...FULL, 'data.custom.tables.manage']).map((t) => t.name)
+    expect(granted).toContain('data_create_table')
+    expect(granted).toContain('data_add_fields')
+  })
+
   it('does not expose the removed headless page-tree tools', () => {
     const names = mcpToolsForCapabilities(FULL).map((t) => t.name)
     // Deleted: they were a second DB surface that desynced from the open editor.

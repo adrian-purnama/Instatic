@@ -4,7 +4,7 @@ MCP connections let external AI clients operate an Instatic instance through the
 
 In the AI workspace, **API** configures the model providers Instatic calls. **MCP** manages external clients that connect to Instatic.
 
-**MCP is not a headless editing API.** A client can list and read content, upload media, and publish with no browser involved, but every tool that edits a page, a style, or a content document runs in the connection owner's open Site editor or Content workspace. An agent left to edit a site unattended will fail on its first edit until the owner opens that workspace in a browser, signed in as themselves. Both setup panels on the MCP tab say so (`OpenWorkspaceNote` in `src/admin/pages/ai/tabs/McpTab.tsx`), each browser tool's description repeats it, and the error a client gets with no workspace open names the workspace to open. See "Tool execution model" for why.
+**MCP is not a headless editing API.** A client can list and read content, upload and describe media, set up custom data tables, and publish with no browser involved, but every tool that edits a page, a style, or a content document runs in the connection owner's open Site editor or Content workspace. An agent left to edit a site unattended will fail on its first edit until the owner opens that workspace in a browser, signed in as themselves. Both setup panels on the MCP tab say so (`OpenWorkspaceNote` in `src/admin/pages/ai/tabs/McpTab.tsx`), each browser tool's description repeats it, and the error a client gets with no workspace open names the workspace to open. See "Tool execution model" for why.
 
 The wire server uses the stable split `@modelcontextprotocol/server` v2 package. That dependency remains allowed only under `server/ai/mcp/`; provider drivers continue to use their direct REST implementations.
 
@@ -165,6 +165,9 @@ The MCP files under `server/ai/mcp/`:
 | `editorBridge.ts` | Per-user, per-scope live workspace bridge. Tool requests are delivered **serially** (the next is pushed only once the previous settles, matching the editor's one-at-a-time execution), so each call's 90s timeout measures the editor's actual work, not time queued behind slower calls. After 60 seconds of inactivity the server asks the owning tab to renew its 120-second lease. The reply keeps the same stream and branch registered. Pending tools keep the lease alive. An unresponsive owner eventually releases the workspace even when a proxy hides its disconnect. `pingEditorBridge` is the **liveness probe** behind `get_context`: it asks for that same renewal now and waits 2.5 s for the reply, so an idle tab that does not answer reads as `unresponsive` instead of staying "connected" until the lease runs out. A tab with a relayed tool outstanding is not probed (the serial stream could not deliver the question until the tool settles); it reads as `busy`. |
 | `tools/publishTool.ts` | Explicit canonical full-site publish with MCP audit metadata. |
 | `tools/uploadMediaTool.ts` | Server-resolved image upload (`media_upload`) — inline base64 or SSRF-guarded `sourceUrl` download, through the shared media pipeline. |
+| `tools/updateMediaTool.ts` | `media_update`: alt text, title, caption and tags of an asset already in the library. |
+| `tools/dataTableTools.ts` / `tools/dataFieldInput.ts` | `data_create_table`, `data_add_fields` and `data_delete_rows`, and the field-list input they check. |
+| `tools/toolRuntime.ts` | What a server-resolved write knows about its connection, and the audit metadata naming it. |
 
 The first ready tab owns its user's Site or Content bridge until the workspace closes or loses its connection. Other tabs receive an empty 204 and retry after 15 seconds or when they become visible. Opening or focusing another tab leaves both in-flight and subsequent calls on the owner. Once it disconnects, the first waiting tab to retry takes over.
 
@@ -172,9 +175,14 @@ The first ready tab owns its user's Site or Content bridge until the workspace c
 
 MCP exposes the full deduplicated tool catalog, filtered by the connection's capabilities.
 
-Server-resolved tools work without an editor open. They include content reads, `get_context`, `site_list_documents`, `site_read_styles`, `site_list_breakpoints`, `media_upload`, and explicit `site_publish`. Publishing requires `ai.tools.write` plus `pages.publish`, runs the canonical full-site pipeline, swaps the static slot atomically, and records the connection id in the publish audit event. `get_context` names pages and templates only for a caller who may see pages (`site.read`, `pages.edit` or system-table read).
+Server-resolved tools work without an editor open. They include content reads, `get_context`, `site_list_documents`, `site_read_styles`, `site_list_breakpoints`, `media_upload`, `media_update`, the data table tools, and explicit `site_publish`. Publishing requires `ai.tools.write` plus `pages.publish`, runs the canonical full-site pipeline, swaps the static slot atomically, and records the connection id in the publish audit event. `get_context` names pages and templates only for a caller who may see pages (`site.read`, `pages.edit` or system-table read).
 
-`media_upload` is the one server-resolved write that mutates outside the live editor draft: it adds an image to the Media library through the same `acceptUploadedMedia` core the HTTP route uses (magic-byte sniffing, SVG sanitisation, storage dispatch, responsive variants). Bytes arrive inline (base64) or via an https `sourceUrl` the host downloads under the plugin network layer's SSRF blocklist — https-only, DNS-resolved, per-redirect-hop re-validation, size-capped. It requires `ai.tools.write` plus `media.write`.
+Media and data tables live outside the live editor draft, so these writes resolve on the server. `media_upload` adds an image to the Media library through the same `acceptUploadedMedia` core the HTTP route uses (magic-byte sniffing, SVG sanitisation, storage dispatch, responsive variants). Bytes arrive inline (base64) or via an https `sourceUrl` the host downloads under the plugin network layer's SSRF blocklist — https-only, DNS-resolved, per-redirect-hop re-validation, size-capped. It requires `ai.tools.write` plus `media.write`, as does `media_update`.
+
+The data table tools share their write functions with the HTTP data routes (`server/handlers/cms/data/tableWrites.ts`, `rowWrites.ts`), so checks and audit events are the same; the audit event also names the connection. They always work on the main site, and on custom tables only: a system table (pages, posts, components, layouts) is refused.
+
+- `data_create_table` and `data_add_fields` need `data.custom.tables.manage`. They only add: no tool changes or deletes an existing field or table.
+- `data_delete_rows` takes up to 100 row ids of one table and follows the row rules of the HTTP route (own-vs-any). Every row is checked before the first is deleted.
 
 Browser tools run against the connection owner's live workspace. Site structure, HTML/CSS, page lifecycle, design-token, content mutation, code-asset, and live-DOM tools route to the matching open Site or Content workspace. If that workspace is not open, the tool returns a scope-specific error while headless tools remain available. `tools/list` states that requirement in each browser tool's description, so a client learns the precondition when it picks the tool rather than from a failed call.
 
@@ -231,5 +239,6 @@ Create and manual revoke actions retain the existing `ai.mcp_connector.created` 
 - `server/ai/mcp/accountAccess.test.ts` exercises real MCP tool calls and OAuth token endpoints before and after suspension/deletion, permission reduction, and loss of AI access; it also verifies active-account refresh rotation.
 - `src/__tests__/ai/mcpOAuthAuthorizationHandler.test.ts` covers signed-in consent, capability selection, exact callback redirects, denial, and privilege floors.
 - `src/__tests__/ai/mcpConnectorsHandler.test.ts` covers connection listing, personal-token creation, step-up, revoke, and privilege floors.
+- `server/ai/mcp/tools/dataTableTools.test.ts` and `updateMediaTool.test.ts` cover the table, row and media-detail tools: permissions, refused system tables, all-or-nothing checks, and audit metadata.
 - `server/ai/mcp/e2e.test.ts`, `transports/http.test.ts`, and `publishTool.test.ts` cover the real MCP request flow and publish path.
 - `src/__tests__/architecture/ai-mcp-connectors-never-leak.test.ts` gates the token-free connection projection.

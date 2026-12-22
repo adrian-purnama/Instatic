@@ -1465,6 +1465,55 @@ describe('base.loop — <instatic-loop>', () => {
     expect('direction' in loop.props).toBe(false)
   })
 
+  it('reads the cell condition into the filters bag, whatever the operator\'s case', () => {
+    const result = importHtml(
+      '<instatic-loop data-source-id="data.rows" data-table-id="menu" data-cell-field="category" '
+      + 'data-cell-operator="ISNOT" data-cell-value="opt_1"><p>x</p></instatic-loop>',
+    )
+    expect(result.nodes[result.rootIds[0]!]!.props.filters).toEqual({
+      tableId: 'menu',
+      cellField: 'category',
+      cellOperator: 'isNot',
+      cellValue: 'opt_1',
+    })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// base.form-message — [data-instatic-form-message]
+// ---------------------------------------------------------------------------
+
+describe('base.form-message — [data-instatic-form-message]', () => {
+  it('maps the marker, form, field, text, class and extra attributes, whatever the tag', () => {
+    const result = importHtml(
+      '<p id="problem" class="form-bad" role="alert" hidden data-instatic-form-message="error" '
+      + 'data-instatic-form-id="contact" data-instatic-form-field="email">Check <b>this</b></p>',
+    )
+    const message = result.nodes[result.rootIds[0]!]!
+    expect(message.moduleId).toBe('base.form-message')
+    expect(message.classIds).toEqual(['form-bad'])
+    expect(message.children).toEqual([])
+    expect(message.props).toEqual(expect.objectContaining({
+      kind: 'error',
+      formId: 'contact',
+      fieldName: 'email',
+      text: 'Check this',
+      htmlAttributes: { id: 'problem' },
+    }))
+  })
+
+  it('stays inside its form, and reads an unknown kind as a status', () => {
+    const result = importHtml(
+      '<form data-instatic-form-mode="cms"><div data-instatic-form-message="success">Thanks</div>'
+      + '<div data-instatic-form-message="loud"></div></form>',
+    )
+    const form = result.nodes[result.rootIds[0]!]!
+    const messages = form.children.map((id) => result.nodes[id]!)
+    expect(messages.map((m) => [m.moduleId, m.props.kind, m.props.formId])).toEqual([
+      ['base.form-message', 'success', ''],
+      ['base.form-message', 'status', ''],
+    ])
+  })
 })
 
 // ---------------------------------------------------------------------------

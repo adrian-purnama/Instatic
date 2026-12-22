@@ -157,7 +157,7 @@ const listLoopSourcesTool: AiTool = {
   execution: 'server',
   requiredCapabilities: ['site.read'],
   description:
-    'List loop source ids and the valid dynamic data tokens for loop children. Use before creating a <instatic-loop>. For posts/custom tables use sourceId "data.rows" and pass the chosen table id as data-table-id; inside the loop use returned tokens like {currentEntry.title}, never {{post.title}}.',
+    'List loop source ids and the valid dynamic data tokens for loop children. Use before creating a <instatic-loop>. For posts/custom tables use sourceId "data.rows" and pass the chosen table id as data-table-id; `usage` shows how to filter and sort by a field. Inside the loop use returned tokens like {currentEntry.title}, never {{post.title}}.',
   inputSchema: ListLoopSourcesInput,
   handler: async (_input, ctx) => describeLoopSources(await visibleTables(ctx)),
 }
