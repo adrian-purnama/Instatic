@@ -20,6 +20,7 @@ import { getSetupStatus } from '../../../server/repositories/setup'
 import { listRoles } from '../../../server/repositories/roles'
 import { findUserByEmail } from '../../../server/repositories/users'
 import { userInvitationIsLive } from '../../../server/repositories/userInvitations'
+import { passwordResetTokenIsLive } from '../../../server/repositories/passwordResets'
 import type { ServerRuntime } from '../../../server/serverRuntime'
 
 const TOKEN = 'manager-token-for-tests-0123456789abcdef'
@@ -153,6 +154,39 @@ describe('Manager API: invitations', () => {
     const active = await call('/invitations', { email: BODY.customerEmail })
     expect(active.status).toBe(409)
     expect((await active.json()).error).toBe('already-active')
+  })
+})
+
+describe('Manager API: password resets', () => {
+  it('gives an active customer a one-time link to choose a new password', async () => {
+    await call('/bootstrap', BODY)
+    await db`update users set status = 'active', invitation_hash = null, invitation_expires_at = null where email_normalized = 'jane@example.com'`
+    const res = await call('/password-resets', { email: 'JANE@example.com' })
+    expect(res.status).toBe(201)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    const { link, expiresAt } = await res.json()
+    const url = new URL(link)
+    expect(`${url.origin}${url.pathname}`).toBe(`${ORIGIN}/admin/reset-password`)
+    expect(await passwordResetTokenIsLive(db, url.searchParams.get('token') ?? '')).toBe(true)
+    expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now())
+  })
+
+  it('refuses before bootstrap, while invited, for the owner, and without the token', async () => {
+    const early = await call('/password-resets', { email: BODY.customerEmail })
+    expect(early.status).toBe(409)
+    expect((await early.json()).error).toBe('needs-bootstrap')
+
+    await call('/bootstrap', BODY)
+    const invited = await call('/password-resets', { email: BODY.customerEmail })
+    expect(invited.status).toBe(409)
+    expect((await invited.json()).error).toBe('not-active')
+
+    const owner = await call('/password-resets', { email: BODY.ownerEmail })
+    expect(owner.status).toBe(403)
+    expect((await owner.json()).error).toBe('owner')
+
+    const anonymous = await call('/password-resets', { email: BODY.customerEmail }, null)
+    expect(anonymous.status).toBe(404)
   })
 })
 

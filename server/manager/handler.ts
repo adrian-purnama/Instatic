@@ -42,8 +42,10 @@ import {
   BootstrapError,
   CustomerStatusBodySchema,
   InvitationBodySchema,
+  PasswordResetBodySchema,
   bootstrapSite,
   customerStatus,
+  issueCustomerPasswordReset,
   reissueInvitation,
 } from './bootstrap'
 import { configuredPublicOrigin } from '../auth/security'
@@ -186,6 +188,8 @@ export const tryServeManager: RouteHandler = async (req, runtime, url, pathname)
 
   if (resource === 'customer-status' && rest.length === 0 && method === 'POST') return handleCustomerStatus(ctx)
 
+  if (resource === 'password-resets' && rest.length === 0 && method === 'POST') return handlePasswordReset(ctx)
+
   if (resource === 'pending-restore' && rest.length === 0 && method === 'DELETE') {
     return serialized(async () => {
       if (!hasPendingRestore(ctx.managerDir)) {
@@ -293,6 +297,22 @@ async function handleReissueInvitation(ctx: Context): Promise<Response> {
   if (typeof origin !== 'string') return origin
   try {
     return jsonResponse(await reissueInvitation(ctx.runtime.db, ctx.req, origin, body), { status: 201, headers: NO_STORE })
+  } catch (err) {
+    return bootstrapFailure(err)
+  }
+}
+
+/** A link for the customer to choose a new password (they forgot theirs). */
+async function handlePasswordReset(ctx: Context): Promise<Response> {
+  const body = await readJsonBody(ctx.req, PasswordResetBodySchema, MAX_OPTIONS_BYTES)
+  if (!body) return badBody()
+  const origin = invitationOrigin()
+  if (typeof origin !== 'string') return origin
+  try {
+    return jsonResponse(await issueCustomerPasswordReset(ctx.runtime.db, ctx.req, origin, body), {
+      status: 201,
+      headers: NO_STORE,
+    })
   } catch (err) {
     return bootstrapFailure(err)
   }

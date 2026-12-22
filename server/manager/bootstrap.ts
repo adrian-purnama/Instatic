@@ -20,6 +20,7 @@ import { isValidEmail } from '@core/utils/email'
 import { Type } from '@core/utils/typeboxHelpers'
 import { DELEGABLE_CAPABILITIES } from '@core/capabilities'
 import type { CoreCapability } from '../auth/capabilities'
+import { PASSWORD_RESET_PATH } from '../auth/passwordReset'
 import { createSessionToken, hashPassword } from '../auth/tokens'
 import { userInvitationLink } from '../auth/userInvitations'
 import type { DbClient } from '../db/client'
@@ -36,6 +37,7 @@ import {
   userHasPendingInvitation,
   type AccountState,
 } from '../repositories/userInvitations'
+import { issuePasswordResetToken, PASSWORD_RESET_LIFETIME_MS } from '../repositories/passwordResets'
 import { findUserByEmail } from '../repositories/users'
 
 export const CUSTOMER_ROLE_SLUG = 'customer'
@@ -195,6 +197,50 @@ export async function reissueInvitation(
     }
     return invite(tx, req, origin, email, role.id)
   })
+}
+
+export const PasswordResetBodySchema = Type.Object({
+  email: Type.String({ maxLength: 320 }),
+}, { additionalProperties: false })
+
+/**
+ * A link for the customer to choose a new password when they forgot theirs.
+ * Handed to the host instead of emailed: a hosted site usually has no mail
+ * set up, and the host has already checked who is asking. Only for the
+ * customer's active account, never the owner. Same tokens as the sign-in
+ * page's reset (one hour, single use), so it opens the same page.
+ */
+export async function issueCustomerPasswordReset(
+  db: DbClient,
+  req: Request,
+  origin: string,
+  body: { email: string },
+): Promise<IssuedInvitation> {
+  const email = normalizedEmail(body.email, 'email')
+  const role = (await listRoles(db)).find((item) => item.slug === CUSTOMER_ROLE_SLUG)
+  if (!role) throw new BootstrapError(409, 'needs-bootstrap', 'This site has not been bootstrapped yet.')
+  const user = await findUserByEmail(db, email)
+  if (!user || (await userHasPendingInvitation(db, user.id))) {
+    throw new BootstrapError(409, 'not-active', 'This customer has not chosen a password yet: send the invitation again.')
+  }
+  if (user.role.slug === 'owner') {
+    throw new BootstrapError(403, 'owner', 'The owner account is opened with a sign-in link, not a password.')
+  }
+  if (user.status !== 'active') {
+    throw new BootstrapError(409, 'not-active', 'This account is suspended.')
+  }
+  const token = await issuePasswordResetToken(db, user.id)
+  const url = new URL(PASSWORD_RESET_PATH, origin)
+  url.searchParams.set('token', token)
+  await createAuditEvent(db, {
+    actorUserId: null,
+    action: 'password.reset.request',
+    targetType: 'user',
+    targetId: user.id,
+    metadata: { email: user.email, source: 'manager' },
+    ...requestAuditContext(req),
+  })
+  return { link: url.toString(), expiresAt: new Date(Date.now() + PASSWORD_RESET_LIFETIME_MS).toISOString() }
 }
 
 export const CustomerStatusBodySchema = Type.Object({
