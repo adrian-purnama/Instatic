@@ -7,6 +7,8 @@
  *   - the `@own-created` marker matches ONLY tables whose `createdByPluginId`
  *     is the calling plugin (never by slug, never another plugin's tables,
  *     never user-created tables);
+ *   - the `@owner-granted` marker matches ONLY the picked tables, by id, and
+ *     never a system table;
  *   - entries combine as a union — any matching entry declaring the mode
  *     allows the operation.
  *
@@ -15,7 +17,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { parsePluginManifest } from '@core/plugins/manifest'
-import { OWN_CREATED_TABLES_MARKER } from '@core/plugin-sdk'
+import { OWN_CREATED_TABLES_MARKER, OWNER_GRANTED_TABLES_MARKER } from '@core/plugin-sdk'
 import type { ContentAccessEntry } from '@core/plugin-sdk'
 import type { DataTable } from '@core/data/schemas'
 import { pluginHasContentTableAccess } from './registry'
@@ -43,6 +45,7 @@ function pluginRecord(id: string, contentAccess: ContentAccessEntry[]): HostPlug
     mediaUrlTransformers: [],
     inflightFetches: new Map(),
     rateLimits: new PluginRateLimitStore(10),
+    grantedTableIds: new Set(),
   }
 }
 
@@ -80,6 +83,30 @@ describe('content table access — slug entries', () => {
 
   it('rejects an undeclared table', () => {
     expect(pluginHasContentTableAccess(entry, table('customers', null), ['read'])).toBe(false)
+  })
+})
+
+describe('content table access — @owner-granted marker', () => {
+  const shop = pluginRecord('acme.shop', [{ table: OWNER_GRANTED_TABLES_MARKER, modes: ['read'] }])
+  shop.grantedTableIds = new Set(['tbl_courses', 'tbl_posts'])
+
+  it('covers a picked table, also after a rename, and only for reading', () => {
+    expect(pluginHasContentTableAccess(shop, table('courses', null), ['read'])).toBe(true)
+    expect(pluginHasContentTableAccess(shop, { ...table('courses', null), slug: 'lessons' }, ['read'])).toBe(true)
+    expect(pluginHasContentTableAccess(shop, table('courses', null), ['write'])).toBe(false)
+  })
+
+  it('does not cover another table, one that took the slug, or a system table', () => {
+    expect(pluginHasContentTableAccess(shop, table('customers', null), ['read'])).toBe(false)
+    expect(pluginHasContentTableAccess(shop, { ...table('courses', null), id: 'tbl_new' }, ['read'])).toBe(false)
+    expect(pluginHasContentTableAccess(shop, { ...table('posts', null), system: true }, ['read'])).toBe(false)
+  })
+
+  it('covers nothing without the marker, and allows no other mode in the manifest', () => {
+    const other = pluginRecord('acme.other', [{ table: 'news', modes: ['read'] }])
+    other.grantedTableIds = shop.grantedTableIds
+    expect(pluginHasContentTableAccess(other, table('courses', null), ['read'])).toBe(false)
+    expect(() => pluginRecord('acme.greedy', [{ table: OWNER_GRANTED_TABLES_MARKER, modes: ['read', 'write'] }])).toThrow(/only declare mode "read"/)
   })
 })
 

@@ -91,6 +91,7 @@ const ALLOWLIST: ReadonlyMap<string, string> = new Map([
   ['plugins/schedules.ts', 'Parent dispatcher (plugins/index.ts) gates all routes here.'],
   ['plugins/install.ts', 'Parent dispatcher (plugins/index.ts) gates all routes here.'],
   ['plugins/settings.ts', 'Parent dispatcher (plugins/index.ts) gates all routes here.'],
+  ['plugins/tableGrants.ts', 'Parent dispatcher (plugins/index.ts) gates all routes here.'],
   ['plugins/lifecycle.ts', 'Parent dispatcher (plugins/index.ts) gates all routes here.'],
   ['plugins/records.ts', 'Parent dispatcher (plugins/index.ts) gates all routes here.'],
   ['plugins/events.ts', 'Parent dispatcher (plugins/index.ts) gates all routes here.'],

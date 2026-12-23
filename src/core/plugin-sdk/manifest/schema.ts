@@ -266,15 +266,28 @@ export const CONTENT_ACCESS_MODE_PERMISSIONS: Readonly<Record<ContentAccessMode,
  */
 export const OWN_CREATED_TABLES_MARKER = '@own-created'
 
+/**
+ * `contentAccess[].table` marker for the tables the site owner picks for the
+ * plugin after install (`usePluginTableGrants` in the plugin's own admin
+ * page), for a plugin that must work with a table whose name it cannot know.
+ * Read-only, and never a system table. Until the owner picks one, the marker
+ * covers nothing.
+ *
+ * @experimental May change in any minor release.
+ */
+export const OWNER_GRANTED_TABLES_MARKER = '@owner-granted'
+
 /** @experimental May change in any minor release. */
 export const ContentAccessEntrySchema = Type.Object({
   /**
-   * A table slug, or `OWN_CREATED_TABLES_MARKER` for the tables the plugin
-   * creates itself. The slug pattern's leading-letter rule reserves the `@`
+   * A table slug, `OWN_CREATED_TABLES_MARKER` for the tables the plugin
+   * creates itself, or `OWNER_GRANTED_TABLES_MARKER` for the ones the site
+   * owner picks for it (`read` only). The slug pattern's leading-letter rule reserves the `@`
    * namespace for markers, so no real table can collide with one.
    */
   table: Type.Union([
     Type.Literal(OWN_CREATED_TABLES_MARKER),
+    Type.Literal(OWNER_GRANTED_TABLES_MARKER),
     Type.String({ pattern: MANIFEST_SLUG_PATTERN.source, maxLength: 80 }),
   ]),
   /** What the plugin may do to the table. Each mode needs its permission (`CONTENT_ACCESS_MODE_PERMISSIONS`). */

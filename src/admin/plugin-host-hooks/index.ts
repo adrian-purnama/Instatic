@@ -28,6 +28,8 @@ import { findRenderedCanvasNodes, type RenderedCanvasNode } from '@site/canvas/c
 import { measureCanvasElementRect } from '@site/canvas/canvasOverlayGeometry'
 import type { ExperimentalEditorState, PluginPermission } from '@core/plugin-sdk'
 import { toPluginEditorState } from '@core/plugins/editorState'
+import { getCmsPluginTableGrants, updateCmsPluginTableGrants } from '@core/persistence/cmsPlugins'
+import { StepUpCancelledMessage, useStepUp } from '@admin/shared/StepUp'
 import { PluginContext, type PluginContextValue } from './pluginContext'
 
 /**
@@ -259,6 +261,42 @@ export function useCanvasNodeRect(nodeId: string | null): CanvasNodeRect | null 
   }, [nodeId])
 
   return rect
+}
+
+/** A content table the owner can let the plugin read, and whether they have. */
+export interface PluginTableGrant {
+  id: string
+  slug: string
+  name: string
+  granted: boolean
+}
+
+/**
+ * The tables behind the manifest's `@owner-granted` contentAccess marker, for
+ * the plugin's own admin page. `list` names every table the owner could pick;
+ * `replace` makes the given ones the whole set the plugin may read. The host
+ * asks for the person's password when it needs to; `replace` resolves null
+ * when they close that box.
+ *
+ * @experimental May change in any minor release.
+ */
+export function usePluginTableGrants(): {
+  list: () => Promise<PluginTableGrant[]>
+  replace: (tableIds: readonly string[]) => Promise<PluginTableGrant[] | null>
+} {
+  const { pluginId } = use(PluginContext)
+  const { runStepUp } = useStepUp()
+  return {
+    list: () => getCmsPluginTableGrants(pluginId),
+    replace: async (tableIds) => {
+      try {
+        return await runStepUp(() => updateCmsPluginTableGrants(pluginId, tableIds))
+      } catch (err) {
+        if (err instanceof Error && err.message === StepUpCancelledMessage) return null
+        throw err
+      }
+    },
+  }
 }
 
 /**

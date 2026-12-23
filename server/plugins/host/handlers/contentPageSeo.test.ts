@@ -42,6 +42,7 @@ function pluginRecord(): HostPluginRecord {
     mediaUrlTransformers: [],
     inflightFetches: new Map(),
     rateLimits: new PluginRateLimitStore(10),
+    grantedTableIds: new Set(),
   }
 }
 

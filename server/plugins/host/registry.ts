@@ -15,6 +15,7 @@ import type { DataTable } from '@core/data/schemas'
 import {
   CONTENT_ACCESS_MODE_PERMISSIONS,
   OWN_CREATED_TABLES_MARKER,
+  OWNER_GRANTED_TABLES_MARKER,
   type ContentAccessEntry,
   type ContentAccessMode,
   type PluginManifest,
@@ -48,30 +49,37 @@ export function assertHostPluginPermission(
 }
 
 /** What a content-access decision reads of a table. */
-export type ContentAccessTable = Pick<DataTable, 'slug' | 'createdByPluginId'>
+export type ContentAccessTable = Pick<DataTable, 'id' | 'slug' | 'system' | 'createdByPluginId'>
 
 /**
- * Every manifest `contentAccess[]` entry that covers `table`. Two match forms:
+ * Every manifest `contentAccess[]` entry that covers `table`. Three match forms:
  *
  *   - a slug entry (`{ table: 'posts' }`) matches by exact slug;
  *   - the `@own-created` marker matches any table whose `createdByPluginId`
  *     is this plugin — the durable creator record written by
  *     `cms.content.tables.create` — so importer/migration plugins can reach
- *     tables whose names only exist at runtime.
+ *     tables whose names only exist at runtime;
+ *   - the `@owner-granted` marker matches the tables the site owner picked for
+ *     this plugin, by table id, and never a system table.
  *
  * Marker entries never match by slug, so even a table literally slugged
  * `@own-created` is only ever reachable by its creator (and no static entry
- * can name it — the manifest slug pattern requires a leading letter).
+ * can name either marker — the manifest slug pattern requires a leading letter).
  */
 function matchingContentAccessEntries(
-  manifest: PluginManifest,
+  { manifest, grantedTableIds }: HostPluginRecord,
   table: ContentAccessTable,
 ): ContentAccessEntry[] {
-  return (manifest.contentAccess ?? []).filter((row) =>
-    row.table === OWN_CREATED_TABLES_MARKER
-      ? table.createdByPluginId === manifest.id
-      : row.table === table.slug,
-  )
+  return (manifest.contentAccess ?? []).filter((row) => {
+    switch (row.table) {
+      case OWN_CREATED_TABLES_MARKER:
+        return table.createdByPluginId === manifest.id
+      case OWNER_GRANTED_TABLES_MARKER:
+        return !table.system && grantedTableIds.has(table.id)
+      default:
+        return row.table === table.slug
+    }
+  })
 }
 
 /**
@@ -88,7 +96,7 @@ export function pluginHasContentTableAccess(
   table: ContentAccessTable,
   modes: readonly ContentAccessMode[],
 ): boolean {
-  const matches = matchingContentAccessEntries(entry.manifest, table)
+  const matches = matchingContentAccessEntries(entry, table)
   return modes.every((mode) =>
     hasGrantedPermission(entry.manifest, CONTENT_ACCESS_MODE_PERMISSIONS[mode]) &&
     matches.some((row) => row.modes.includes(mode)),

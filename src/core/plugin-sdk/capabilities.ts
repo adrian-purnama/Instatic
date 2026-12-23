@@ -192,7 +192,7 @@ export const PLUGIN_CAPABILITIES: PluginCapability[] = [
   {
     permission: 'cms.content.read',
     label: 'Read CMS content',
-    description: 'Allows the plugin to list / read entries (pages, posts, custom tables) in the tables declared in its manifest\'s `contentAccess[]` — by slug, or via the `@own-created` marker for tables the plugin itself created. Includes reading tree-shaped fields and published snapshots.',
+    description: 'Allows the plugin to list / read entries (pages, posts, custom tables) in the tables declared in its manifest\'s `contentAccess[]` — by slug, via the `@own-created` marker for tables the plugin itself created, or via the `@owner-granted` marker for the tables you pick for it afterwards. Includes reading tree-shaped fields and published snapshots.',
     risk: 'low',
     surfaces: ['server', 'cms'],
   },

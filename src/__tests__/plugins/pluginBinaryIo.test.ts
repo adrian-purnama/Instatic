@@ -98,6 +98,7 @@ function makeEntry(allowlist: string[]): HostPluginRecord {
     manifest: { id: 'test.plugin', networkAllowedHosts: allowlist },
     inflightFetches: new Map(),
     rateLimits: new PluginRateLimitStore(10),
+    grantedTableIds: new Set(),
   } as unknown as HostPluginRecord
 }
 
