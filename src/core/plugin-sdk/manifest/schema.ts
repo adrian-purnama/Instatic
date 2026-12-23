@@ -569,6 +569,11 @@ const adminPageProps = {
   id: Type.String({ pattern: MANIFEST_SLUG_PATTERN.source }),
   title: Type.String({ minLength: 1, maxLength: 80 }),
   navLabel: Type.Optional(Type.String({ minLength: 1, maxLength: 30 })),
+  /**
+   * An SVG file at the top of the package (`menu-icon.svg`), drawn next to the
+   * page's name in the admin menu in the menu's own colour. Without one the
+   * menu shows a generic icon.
+   */
   icon: Type.Optional(Type.String({ minLength: 1, maxLength: 30 })),
 }
 

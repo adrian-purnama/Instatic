@@ -30,6 +30,7 @@ import { AdminNavMoreMenu } from './AdminNavMoreMenu'
 import { useAdminRouteNavigation } from './useAdminRouteNavigation'
 import { useFittingEntryCount } from './useFittingEntryCount'
 import type { AdminNavEntry } from './navEntry'
+import { PluginNavIcon } from './PluginNavIcon'
 import toolbarStyles from '@site/toolbar/Toolbar.module.css'
 
 /**
@@ -58,7 +59,7 @@ const cachedPluginPagesListeners = new Set<() => void>()
 function setCachedPluginPages(next: PluginAdminPageRoute[]): void {
   const unchanged =
     cachedPluginPages.length === next.length &&
-    cachedPluginPages.every((page, index) => page.route === next[index]?.route)
+    cachedPluginPages.every((page, index) => page.route === next[index]?.route && page.iconUrl === next[index]?.iconUrl)
   if (unchanged) return
   cachedPluginPages = next
   for (const listener of cachedPluginPagesListeners) listener()
@@ -153,7 +154,7 @@ export function AdminSectionNavigation({
       key: `${page.pluginId}:${page.id}`,
       to: page.route,
       label: page.navLabel ?? page.title,
-      icon: <PackageSolidIcon size={NAV_ICON_SIZE} aria-hidden="true" />,
+      icon: <PluginNavIcon url={page.iconUrl} size={NAV_ICON_SIZE} />,
       active: pathname === page.route,
     })),
   ]

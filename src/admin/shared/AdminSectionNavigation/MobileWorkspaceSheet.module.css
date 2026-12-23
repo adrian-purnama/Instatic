@@ -139,7 +139,8 @@
     background: var(--text-bright);
 }
 
-.tile > svg:first-child {
+.tile > svg:first-child,
+.tile > [data-plugin-nav-icon] {
     width: var(--space-5xl);
     height: var(--space-5xl);
 }

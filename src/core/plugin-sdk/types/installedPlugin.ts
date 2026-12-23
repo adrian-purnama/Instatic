@@ -48,6 +48,8 @@ export interface InstalledPlugin {
 // ---------------------------------------------------------------------------
 
 export interface PluginAdminPageRoute extends Omit<PluginAdminPage, 'route'> {
+  /** Where the page's own menu icon is served from, when its `icon` is an SVG file in the package. */
+  iconUrl?: string
   pluginId: string
   pluginName: string
   /** Plugin manifest version — surfaced to plugin code via `usePluginContext()`. */

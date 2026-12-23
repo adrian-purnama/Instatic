@@ -225,7 +225,7 @@ To add a manifest field, add one property (with its doc comment) to the schema. 
       "id": "app",
       "title": "Workflow App",
       "navLabel": "Workflow",
-      "icon": "dashboard",
+      "icon": "menu-icon.svg",
       "content": {
         "kind": "app",
         "heading": "Workflow",
@@ -275,6 +275,8 @@ To add a manifest field, add one property (with its doc comment) to the schema. 
   "pack": { "path": "pack/site.json" }
 }
 ```
+
+A page's `icon` is an SVG file at the top of the package (at most 30 characters). The admin menu uses it as a mask, so its shapes appear in the menu's own colour and its colours are ignored: draw a simple glyph on a transparent background. Any other value, or none, shows the generic package icon.
 
 ### ID rules
 
