@@ -16,7 +16,7 @@ import { attachmentArchivePath, attachmentKey, type BundleAttachment } from '@co
  * `applySiteBundle` in `./importApply.ts`.
  */
 import { ZipBodyReader } from '../../archive/zipBodyReader'
-import { applySiteBundle, removeDeletedMediaFiles } from './importApply'
+import { applySiteBundle, removeDeletedMediaFiles, type AppliedSiteBundle } from './importApply'
 import { BundlePublicationError } from '../../repositories/bundlePublication'
 import { runtimeArchivePath, selectBundlePublication, type BundlePublication } from '@core/data/bundlePublication'
 import { createWriteStream } from 'node:fs'
@@ -150,6 +150,55 @@ async function importArchive(
   const publicationDenied = await authorizeImportedPublication(req, db, user, scope, siteBundleWithoutMediaBytes(selectedManifest))
   if (publicationDenied) return publicationDenied
 
+  try {
+    return jsonResponse(await applyImportArchive(db, scope, {
+      reader,
+      manifest,
+      selectedManifest,
+      strategy,
+      mayChangePageStructure: userHasCapability(user, 'site.structure.edit'),
+      uploadsDir: options.uploadsDir,
+      onApplied: (applied) => recordImportedTableAccess(req, db, user, applied.tableAccessAdded),
+    }))
+  } catch (err) {
+    if (err instanceof ImportArchiveError) return badRequest(err.message)
+    throw err
+  }
+}
+
+/** The archive or its content cannot be imported; the message is for the caller. */
+export class ImportArchiveError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'ImportArchiveError'
+  }
+}
+
+export interface ApplyImportArchiveInput {
+  /** Positioned right after the manifest entry. */
+  reader: ZipBodyReader
+  /** The manifest as it is in the archive: it names every entry that follows. */
+  manifest: SiteBundleArchiveManifest
+  /** The part of it to import. */
+  selectedManifest: SiteBundleArchiveManifest
+  strategy: ImportStrategy
+  mayChangePageStructure: boolean
+  uploadsDir?: string
+  /** Runs once the data is committed, before media lands. */
+  onApplied?: (applied: AppliedSiteBundle) => Promise<void>
+}
+
+/**
+ * Import an archive whose manifest has been read. Authorizes nothing: the
+ * import endpoint checks the signed-in user first, the Manager API
+ * (`server/manager/siteTemplate.ts`) its token.
+ */
+export async function applyImportArchive(
+  db: DbClient,
+  scope: BranchScope,
+  input: ApplyImportArchiveInput,
+): Promise<ImportResult> {
+  const { reader, manifest, selectedManifest, strategy, uploadsDir } = input
   let stagedMedia: StagedArchiveFiles | null = null
   if ((manifest.media?.length ?? 0) > 0 || (manifest.publication?.files.length ?? 0) > 0 || (manifest.attachments?.length ?? 0) > 0) {
     try {
@@ -159,7 +208,7 @@ async function importArchive(
         selectedManifest,
       })
     } catch (err) {
-      return badRequest(err instanceof Error ? err.message : 'Invalid CMS bundle archive')
+      throw new ImportArchiveError(err instanceof Error ? err.message : 'Invalid CMS bundle archive', { cause: err })
     }
   }
 
@@ -168,27 +217,27 @@ async function importArchive(
       bundle: siteBundleWithoutMediaBytes(selectedManifest),
       strategy,
       carriesMedia: selectedManifest.media !== undefined,
-      mayChangePageStructure: userHasCapability(user, 'site.structure.edit'),
+      mayChangePageStructure: input.mayChangePageStructure,
       runtimeFiles: stagedMedia?.runtimeFiles,
       attachmentFiles: stagedMedia?.attachmentFiles,
-      uploadsDir: options.uploadsDir,
+      uploadsDir,
     })
     // After commit, before staged media moves in: a bundle file at a deleted
     // asset's storage path must land after the old bytes are removed.
-    await recordImportedTableAccess(req, db, user, applied.tableAccessAdded)
+    await input.onApplied?.(applied)
     await removeDeletedMediaFiles(applied.deletedMedia)
 
     let mediaImported = 0
-    if (stagedMedia && options.uploadsDir) {
+    if (stagedMedia && uploadsDir) {
       try {
         mediaImported = await importStagedArchiveMediaEntries({
           stagedMedia,
           db,
-          uploadsDir: options.uploadsDir,
+          uploadsDir,
           importedFolderIds: applied.importedFolderIds,
         })
       } catch (err) {
-        return badRequest(err instanceof Error ? err.message : 'Invalid CMS bundle archive')
+        throw new ImportArchiveError(err instanceof Error ? err.message : 'Invalid CMS bundle archive', { cause: err })
       }
     }
 
@@ -199,15 +248,16 @@ async function importArchive(
       rowsInserted: applied.rowsInserted,
       rowsReplaced: applied.rowsReplaced,
       rowsSkipped: applied.rowsSkipped,
-    rowsImportedAsDraft: applied.rowsImportedAsDraft,
+      rowsImportedAsDraft: applied.rowsImportedAsDraft,
       mediaImported,
       mediaFoldersImported: applied.mediaFoldersImported,
       redirectsImported: applied.redirectsImported,
     }
-    parseValue(ImportResultSchema, result)
-    return jsonResponse(result)
+    return parseValue(ImportResultSchema, result)
   } catch (err) {
-    if (err instanceof BundlePublicationError || err instanceof BundleAttachmentError || err instanceof AttachmentConflictError) return badRequest(err.message)
+    if (err instanceof BundlePublicationError || err instanceof BundleAttachmentError || err instanceof AttachmentConflictError) {
+      throw new ImportArchiveError(err.message, { cause: err })
+    }
     throw err
   } finally {
     if (stagedMedia) {
@@ -569,7 +619,7 @@ function filterArchiveManifestMedia(
   return manifest.media.filter((asset) => selectedIds.has(asset.id))
 }
 
-async function readArchiveManifest(reader: ZipBodyReader): Promise<SiteBundleArchiveManifest> {
+export async function readArchiveManifest(reader: ZipBodyReader): Promise<SiteBundleArchiveManifest> {
   const header = await reader.readLocalHeader()
   if (!header) throw new Error('CMS bundle archive is empty')
   if (header.path !== BUNDLE_ARCHIVE_MANIFEST_PATH) {

@@ -48,6 +48,8 @@ import {
   issueCustomerPasswordReset,
   reissueInvitation,
 } from './bootstrap'
+import { handleManagerPlugins } from './plugins'
+import { applySiteTemplate, parseSiteTemplateRequest, SiteTemplateError } from './siteTemplate'
 import { configuredPublicOrigin } from '../auth/security'
 import { hashCachePath, restoreStagingPath, stagedDatabasePath, stagedFilesDir } from './paths'
 import { discardPendingRestore, hasPendingRestore, readRestoreError, writePendingRestore } from './pending'
@@ -190,6 +192,13 @@ export const tryServeManager: RouteHandler = async (req, runtime, url, pathname)
 
   if (resource === 'password-resets' && rest.length === 0 && method === 'POST') return handlePasswordReset(ctx)
 
+  if (resource === 'site-templates' && rest.length === 0 && method === 'POST') return handleSiteTemplate(ctx)
+
+  if (resource === 'plugins') {
+    const { db, collabRelay } = runtime
+    return (await handleManagerPlugins({ ...ctx, db, collabRelay }, rest)) ?? notFound()
+  }
+
   if (resource === 'pending-restore' && rest.length === 0 && method === 'DELETE') {
     return serialized(async () => {
       if (!hasPendingRestore(ctx.managerDir)) {
@@ -330,6 +339,25 @@ async function handleCustomerStatus(ctx: Context): Promise<Response> {
   } catch (err) {
     return bootstrapFailure(err)
   }
+}
+
+/** Put a site export on this site, or in a new branch. See `siteTemplate.ts`. */
+async function handleSiteTemplate(ctx: Context): Promise<Response> {
+  return (
+    exclusive(async () => {
+      try {
+        const input = parseSiteTemplateRequest(ctx.url.searchParams)
+        const result = await applySiteTemplate(ctx.runtime.db, ctx.req, input, {
+          uploadsDir: ctx.uploadsDir,
+          collabRelay: ctx.runtime.collabRelay,
+        })
+        return jsonResponse(result, { headers: NO_STORE })
+      } catch (err) {
+        if (err instanceof SiteTemplateError) return managerError(err.status, err.code, err.message)
+        throw err
+      }
+    }) ?? busy()
+  )
 }
 
 /**

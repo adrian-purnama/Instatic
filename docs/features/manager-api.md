@@ -26,8 +26,9 @@ both together.
 
 - Provisioning, version switching, domains, logs. Those are the host's job
   (Railway GraphQL API), driven by the desktop app.
-- Site-bundle (ZIP export/import) transfer. That is a separate, existing
-  feature; this API does not use it and there is no fallback route to it.
+- Site-bundle (ZIP export/import) transfer as a way to push or pull. That is a
+  separate, existing feature. The one use of a bundle here is putting a
+  template on a site (`POST /site-templates`).
 - Media held by non-local storage adapters (S3 and similar). Their rows travel
   in the database; their bytes stay where they are.
 
@@ -166,6 +167,54 @@ Set `INSTATIC_PUBLIC_SETUP=off` on hosted sites: `POST /admin/api/cms/setup`
 then answers `403`, and `GET /admin/api/cms/setup/status` reports
 `needsSetup: false`, so the admin shows its sign-in screen instead of the
 setup form.
+
+### Site templates (using a ready-made site)
+
+`POST /site-templates?applyId=<id>&target=main|branch[&name=<branch name>]`
+
+Body: a site export ZIP (`docs/features/site-transfer.md`), sent as is. Answers
+`200 { "target", "branch": { "id", "name" } | null }`. The site keeps its own
+name; accounts are never touched.
+
+| `target` | Effect |
+|---|---|
+| `main` | Replaces the starter content of a new site and puts the template's published pages live. `409 site-in-use` once the site has content of its own (more than the one empty, unpublished page bootstrap seeds). |
+| `branch` | Forks main into a new branch named `name` and replaces the branch's content with the template. The live site, its drafts, media folders and redirects do not change; the template's pictures join the shared media library. A failed import deletes the branch again. |
+
+A template page at an address the site already uses takes over that page's id
+in the branch, so merging changes the page and its live version stays up until
+the site is published. Pages the template does not have are removed by the
+merge, and go offline at that moment.
+
+`applyId` (8 to 64 letters, digits, `-`, `_`) names one use. A repeated call
+with the id of a use that finished answers with its result and changes
+nothing; a `main` import that stopped halfway is finished by the repeat. Each
+use is in the audit log as `site.template.apply`.
+
+Other answers: `400 bad-request`, `400 bad-template` (not a complete site
+export), `409 needs-bootstrap`, `409 busy`.
+
+### Plugins (a host installing them for its customer)
+
+Code: `server/manager/plugins.ts`. The admin's own plugin handlers do the work,
+acting as the site's Owner, so checks, rollback and audit events are the same.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /plugins` | `{ plugins: [{ id, name, version, enabled, status, error }] }`. Never settings. |
+| `POST /plugins` | Install, update, or repeat an install. Multipart form: `file` (the plugin ZIP, at most 64 MiB) and `grantedPermissions` (a JSON array). The array must be exactly what the ZIP asks for, so a host sends the list it approved and a ZIP asking for more is refused. `201` installed, `200` updated. A failed update keeps the old version running. |
+| `PATCH /plugins/:id` | Body `{ "enabled": true \| false }`. Off keeps settings and data. |
+| `GET /plugins/:id/settings` | `{ schema, settings, secretsNeedingReentry }`: what each setting is, and its value. A stored secret reads `***`, never its value. |
+| `PUT /plugins/:id/settings` | Body `{ "settings": { … } }`. Replaces the settings: send all of them. A secret sent as `***` or left out keeps its value; empty clears it. |
+| `DELETE /plugins/:id` | Removes the plugin and its data. `?force=true` skips the plugin's own cleanup when that is what fails. |
+
+Changes answer `{ "plugin": … }` (`null` once removed) and are live at once:
+finished pages are dropped and render again from what is already published.
+The customer's drafts are not published.
+
+Other answers: `400 bad-request`, `400 plugin-refused` (the message says why),
+`404 unknown-plugin`, `409 needs-bootstrap`, `409 busy`, `422 plugin-failed`
+(installed, but its own code did not start; send a repaired ZIP or remove it).
 
 ### Files (read side, used by pull and by incremental push)
 
@@ -384,6 +433,7 @@ server/manager/
   pending.ts     Pending-restore marker and boot-time apply
   paths.ts       Every path inside the manager directory
   lock.ts        The one lock for state-changing operations
+  siteTemplate.ts  Using a site export on a new site or in a branch
   loginLinks.ts  One-time sign-in links for the site owner
   database.ts    SQLite copy / inspect helpers (bun:sqlite)
   fsUtil.ts      Safe paths, file walk, hashing, ranged responses
