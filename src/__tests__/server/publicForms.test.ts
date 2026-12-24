@@ -164,11 +164,11 @@ function makeDb(options: {
       })
       return { rows: [{ logical_id: params[0] }], rowCount: 1 }
     }
-    if (sql.startsWith('select data_tables.slug')) {
+    if (sql.startsWith('select data_tables.id, data_tables.slug')) {
       const row = createdRows.find((candidate) => candidate.id === params[0])
       const table = row ? tableRows[String(row.table_id)] : undefined
       return table
-        ? { rows: [{ slug: table.slug, created_by_plugin_id: null }], rowCount: 1 }
+        ? { rows: [{ id: String(row!.table_id), slug: table.slug, system: false, created_by_plugin_id: null }], rowCount: 1 }
         : { rows: [], rowCount: 0 }
     }
     if (sql.startsWith('select data_rows.logical_id') && sql.includes('from data_rows')) {

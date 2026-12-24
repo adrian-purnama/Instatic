@@ -35,6 +35,8 @@ export const MembersSendSignInLinkArgsSchema = Type.Tuple([
 
 export const MembersEmailStatusArgsSchema = Type.Tuple([])
 
+export const MembersSignInSettingsArgsSchema = Type.Tuple([])
+
 /** Where the plugin left off (null from the start) and how many ids to return. */
 export const MembersDeletedSinceArgsSchema = Type.Tuple([
   Type.Union([Type.String({ minLength: 1, maxLength: 200 }), Type.Null()]),

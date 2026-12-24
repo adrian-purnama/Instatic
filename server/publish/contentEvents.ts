@@ -22,8 +22,8 @@ import { keepPageStructuralCells } from '../writePolicy/pageStructuralCells'
  * decides which plugins may hear about its entries.
  */
 async function resolveTable(db: DbClient, rowId: string): Promise<ContentAccessTable | null> {
-  const { rows } = await db<{ slug: string; created_by_plugin_id: string | null }>`
-    select data_tables.slug, data_tables.created_by_plugin_id
+  const { rows } = await db<{ id: string; slug: string; system: boolean | number; created_by_plugin_id: string | null }>`
+    select data_tables.id, data_tables.slug, data_tables.system, data_tables.created_by_plugin_id
     from data_rows
     join data_tables on data_tables.id = data_rows.table_id
     where data_rows.id = ${rowId}
@@ -31,7 +31,8 @@ async function resolveTable(db: DbClient, rowId: string): Promise<ContentAccessT
     limit 1
   `
   const row = rows[0]
-  return row ? { slug: row.slug, createdByPluginId: row.created_by_plugin_id } : null
+  if (!row) return null
+  return { id: row.id, slug: row.slug, system: Boolean(row.system), createdByPluginId: row.created_by_plugin_id }
 }
 
 /**

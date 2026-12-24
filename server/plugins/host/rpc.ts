@@ -9,6 +9,7 @@
  */
 
 import { nanoid } from 'nanoid'
+import { OWNER_GRANTED_TABLES_MARKER } from '@core/plugin-sdk'
 import type { ServerPluginLifecycleHook, PluginManifest, PluginSettingsValues } from '@core/plugin-sdk'
 import { loopSourceRegistry } from '@core/loops/registry'
 import { hookBus } from '@core/plugins/hookBus'
@@ -21,7 +22,8 @@ import { normalizeRoutePath } from '../protocol/parser'
 import { canonicalIp, clientIp, visitorIpKey } from '../../auth/security'
 import { materializeRouteResponse, serializeRouteRequest } from './routeIo'
 import { PluginRateLimitStore } from './pluginRateLimit'
-import { hostPluginHasPermission, hostPlugins } from './registry'
+import { getPluginHostContext, hostPluginHasPermission, hostPlugins } from './registry'
+import { listPluginTableGrants } from '../../repositories/pluginTableGrants'
 import { requestFromWorker } from './workerPool'
 import { describeWorkerError, workerCallError } from './workerErrors'
 import { workers } from './workerState'
@@ -36,6 +38,13 @@ import type { HostRouteAccess } from './types'
  */
 const SCHEDULE_RPC_SLACK_MS = 10_000
 
+/** The tables the owner picked for the plugin; none when its manifest does not ask for any. */
+async function readTableGrants(manifest: PluginManifest): Promise<ReadonlySet<string>> {
+  const db = getPluginHostContext()?.db
+  const asks = manifest.contentAccess?.some((entry) => entry.table === OWNER_GRANTED_TABLES_MARKER)
+  return new Set(db && asks ? await listPluginTableGrants(db, manifest.id) : [])
+}
+
 export async function loadPluginInWorker(args: {
   manifest: PluginManifest
   entryFileUrl: string
@@ -44,6 +53,7 @@ export async function loadPluginInWorker(args: {
   /** Wall-clock budget per call, when not the default. Tests shorten it. */
   callBudgetMs?: number
 }): Promise<LoadPluginResult> {
+  const grantedTableIds = await readTableGrants(args.manifest)
   // Clear any prior host-side state for this plugin id — hook listeners,
   // loop sources, route entries — so a re-load (e.g. install → activate
   // sequence, or upgrade install) starts from a clean slate. The worker
@@ -61,6 +71,7 @@ export async function loadPluginInWorker(args: {
   hostPlugins.set(args.manifest.id, {
     manifest: args.manifest,
     assetRootPath: args.assetRootPath,
+    grantedTableIds,
     routes: new Map(),
     hookListeners: [],
     hookFilters: [],
@@ -196,6 +207,11 @@ export async function runRouteInWorker(args: {
   user: SerializedUser | null
   member: SerializedMember | null
   app: SerializedApp | null
+  /**
+   * Signs in the member the plugin's answer names (`signIn: { memberId }`).
+   * Only the public mount can: anywhere else such an answer is refused.
+   */
+  signIn?: (memberId: string, response: Response) => Promise<Response>
 }): Promise<Response> {
   const entry = hostPlugins.get(args.pluginId)
   const routeKey = `${args.method.toUpperCase()}:${normalizeRoutePath(args.path)}`
@@ -245,7 +261,12 @@ export async function runRouteInWorker(args: {
     // The outcome is unknown (the handler may still finish).
     return Response.json({ error: result.error ?? 'Plugin route failed' }, { status: result.timedOut ? 504 : 500 })
   }
-  return materializeRouteResponse(result.response)
+  const response = materializeRouteResponse(result.response)
+  const memberId = result.response.kind === 'response' ? result.response.signInMemberId : undefined
+  if (memberId === undefined) return response
+  if (args.signIn) return args.signIn(memberId, response)
+  console.error(`[plugin:${args.pluginId}] route "${routeKey}" cannot sign a member in from here`)
+  return Response.json({ error: 'Plugin route failed' }, { status: 500 })
 }
 
 function getRegisteredRoute(

@@ -156,6 +156,7 @@ const HTML_ATTRIBUTE_MODULES = new Set([
   'base.checkbox',
   'base.radio',
   'base.submit',
+  'base.form-message',
 ])
 
 // `rel` is deliberately absent from the anchor modules: base.link and
@@ -174,6 +175,13 @@ const MODULE_GENERATED_ATTRIBUTE_NAMES: Record<string, readonly string[]> = {
     'data-instatic-success-redirect',
     'data-instatic-target-table',
     'method',
+  ],
+  'base.form-message': [
+    'data-instatic-form-field',
+    'data-instatic-form-id',
+    'data-instatic-form-message',
+    'hidden',
+    'role',
   ],
   'base.image': [
     'alt',

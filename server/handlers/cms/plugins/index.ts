@@ -14,6 +14,8 @@
  *   POST   /admin/api/cms/plugins/:id/pack/install                  — manual pack re-sync into the draft site
  *   GET    /admin/api/cms/plugins/:id/settings                      — masked settings
  *   PUT    /admin/api/cms/plugins/:id/settings                      — update settings, push into the running VM, fire `settings.changed`
+ *   GET    /admin/api/cms/plugins/:id/table-grants                  — tables the plugin can be given, and which it may read
+ *   PUT    /admin/api/cms/plugins/:id/table-grants                  — replace the tables the plugin may read
  *   POST   /admin/api/cms/plugins/:id/restart                       — manual restart for a parked plugin
  *   GET    /admin/api/cms/plugins/events                            — SSE stream of lifecycle events
  *   GET    /admin/api/cms/plugins/:id/resources/:rid/records        — list records for a plugin resource
@@ -54,6 +56,7 @@ import {
 import { handlePluginPackInstall } from './pack'
 import { handlePluginItem, handlePluginRestart } from './state'
 import { handlePluginSettings } from './settings'
+import { handlePluginTableGrants } from './tableGrants'
 import {
   handlePluginRecordItem,
   handlePluginRecordsCollection,
@@ -79,6 +82,7 @@ const PLUGIN_RECORD_ITEM_PATTERN = /^\/admin\/api\/cms\/plugins\/(?<id>[^/]+)\/r
 const PLUGIN_RUNTIME_PATTERN = /^\/admin\/api\/cms\/plugins\/([^/]+)\/runtime(?:\/.*)?$/
 const PLUGIN_PACK_INSTALL_PATTERN = /^\/admin\/api\/cms\/plugins\/(?<id>[^/]+)\/pack\/install$/
 const PLUGIN_SETTINGS_PATTERN = /^\/admin\/api\/cms\/plugins\/(?<id>[^/]+)\/settings$/
+const PLUGIN_TABLE_GRANTS_PATTERN = /^\/admin\/api\/cms\/plugins\/(?<id>[^/]+)\/table-grants$/
 const PLUGIN_RESTART_PATTERN = /^\/admin\/api\/cms\/plugins\/(?<id>[^/]+)\/restart$/
 const PLUGIN_SCHEDULES_PATTERN = /^\/admin\/api\/cms\/plugins\/(?<id>[^/]+)\/schedules$/
 const PLUGIN_SCHEDULE_RUN_NOW_PATTERN = /^\/admin\/api\/cms\/plugins\/(?<id>[^/]+)\/schedules\/(?<sid>[^/]+)\/run-now$/
@@ -170,6 +174,11 @@ export function resolvePluginRoutePolicy(method: string, pathname: string): Plug
     return { capability: 'plugins.configure', stepUp: false }
   }
 
+  // Which tables the plugin may read. Widening that is widening its grant.
+  if (PLUGIN_TABLE_GRANTS_PATTERN.test(pathname)) {
+    return { capability: 'plugins.configure', stepUp: method !== 'GET' }
+  }
+
   // Per-plugin records hold plugin-owned data returned as raw `data_json` with
   // no field masking, which can include tokens, customer data, or other secrets.
   // Reading them therefore requires `plugins.configure` (manage plugin-owned
@@ -207,6 +216,8 @@ export const PLUGIN_ROUTES: readonly Route<[CmsHandlerOptions, AuthUser]>[] = [
   { method: 'POST', pattern: PLUGIN_PACK_INSTALL_PATTERN, handler: (req, db, p, options, user) => handlePluginPackInstall(req, db, options, user, p.id) },
   { method: 'GET', pattern: PLUGIN_SETTINGS_PATTERN, handler: (req, db, p, _o, user) => handlePluginSettings(req, db, user, p.id) },
   { method: 'PUT', pattern: PLUGIN_SETTINGS_PATTERN, handler: (req, db, p, _o, user) => handlePluginSettings(req, db, user, p.id) },
+  { method: 'GET', pattern: PLUGIN_TABLE_GRANTS_PATTERN, handler: (req, db, p, _o, user) => handlePluginTableGrants(req, db, user, p.id) },
+  { method: 'PUT', pattern: PLUGIN_TABLE_GRANTS_PATTERN, handler: (req, db, p, _o, user) => handlePluginTableGrants(req, db, user, p.id) },
   { method: 'POST', pattern: PLUGIN_RESTART_PATTERN, handler: (req, db, p, options, user) => handlePluginRestart(req, db, options, user, p.id) },
   { method: 'POST', pattern: PLUGIN_SCHEDULE_RUN_NOW_PATTERN, handler: (req, db, p) => handlePluginScheduleRunNow(req, db, p.id, p.sid) },
   { method: 'POST', pattern: PLUGIN_SCHEDULE_PAUSE_PATTERN, handler: (req, db, p) => handlePluginSchedulePause(req, db, p.id, p.sid) },

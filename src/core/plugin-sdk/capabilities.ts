@@ -70,6 +70,13 @@ export const PLUGIN_CAPABILITIES: PluginCapability[] = [
     surfaces: ['server', 'cms'],
   },
   {
+    permission: 'members.signin',
+    label: 'Sign site members in',
+    description: 'Allows the plugin to sign a visitor in to a member account without their password, for example after they signed in with Google. The plugin decides whose account opens, so approve this only for a plugin you trust with every member account. It never sees passwords or sessions, and a suspended member stays out.',
+    risk: 'dangerous',
+    surfaces: ['server', 'cms'],
+  },
+  {
     permission: 'visitors.ip',
     label: "Receives visitors' IP addresses",
     description: "Allows the plugin to receive the IP address of whoever calls its routes (visitors, members and admins), for example to slow down one source of too many requests. An IP address is personal data: the plugin should use it only for that and not keep it. Without this permission the plugin's routes are told no address.",
@@ -192,7 +199,7 @@ export const PLUGIN_CAPABILITIES: PluginCapability[] = [
   {
     permission: 'cms.content.read',
     label: 'Read CMS content',
-    description: 'Allows the plugin to list / read entries (pages, posts, custom tables) in the tables declared in its manifest\'s `contentAccess[]` — by slug, or via the `@own-created` marker for tables the plugin itself created. Includes reading tree-shaped fields and published snapshots.',
+    description: 'Allows the plugin to list / read entries (pages, posts, custom tables) in the tables declared in its manifest\'s `contentAccess[]` — by slug, via the `@own-created` marker for tables the plugin itself created, or via the `@owner-granted` marker for the tables you pick for it afterwards. Includes reading tree-shaped fields and published snapshots.',
     risk: 'low',
     surfaces: ['server', 'cms'],
   },

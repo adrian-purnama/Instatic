@@ -2037,4 +2037,18 @@ export const pgMigrations: Migration[] = [
       );
     `,
   },
+  {
+    // The tables an owner lets a plugin read (the `@owner-granted`
+    // contentAccess marker). `table_id` is the table's logical id.
+    id: '054_plugin_table_grants',
+    sql: `
+      create table if not exists plugin_table_grants (
+        plugin_id text not null references installed_plugins(id) on delete cascade,
+        table_id text not null,
+        granted_by_user_id text references users(id) on delete set null,
+        granted_at timestamptz not null,
+        primary key (plugin_id, table_id)
+      );
+    `,
+  },
 ]

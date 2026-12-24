@@ -117,9 +117,7 @@ export function buildMcpServer(ctx: McpServerContext): Server {
 
   const tools = mcpToolsForCapabilities(
     ctx.capabilities,
-    ctx.uploadsDir
-      ? { connectorId: ctx.connectorId, uploadsDir: ctx.uploadsDir }
-      : undefined,
+    { connectorId: ctx.connectorId, uploadsDir: ctx.uploadsDir },
   )
   const byName = new Map<string, AiTool>(tools.map((t) => [t.name, t]))
 

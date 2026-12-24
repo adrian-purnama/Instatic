@@ -2,6 +2,7 @@ import { Type } from '@core/utils/typeboxHelpers'
 import { StorageListOptionsSchema } from '@core/plugin-sdk/storageSchemas'
 import { PluginRecordBodySchema } from '../../handlers/cms/plugins/records'
 import { PluginSettingsBodySchema } from '../../handlers/cms/plugins/settings'
+import { PluginTableGrantsBodySchema } from '../../handlers/cms/plugins/tableGrants'
 import { PluginManifestSchema } from '@core/plugin-sdk'
 import { hostPlugins } from '../../plugins/host/registry'
 import { resolvePluginRoutePolicy } from '../../handlers/cms/plugins'
@@ -34,6 +35,8 @@ export const pluginOperations = [
   pluginOperation('POST', item + '/pack/install', 'Install the plugin’s bundled pack in the draft'),
   pluginOperation('GET', item + '/settings', 'Read masked settings and the plugin’s setting definitions'),
   pluginOperation('PUT', item + '/settings', 'Use the field names and types from GET plugins/:id/settings', { bodySchema: Type.Object({ ...PluginSettingsBodySchema.properties, settings: Type.Record(Type.String(), Type.Union([Type.Boolean(), Type.Number(), Type.String()])) }) }),
+  pluginOperation('GET', item + '/table-grants', 'List the tables the plugin can be given, and which it may read'),
+  pluginOperation('PUT', item + '/table-grants', 'Replace the tables the plugin may read. Use ids from GET plugins/:id/table-grants.', { bodySchema: PluginTableGrantsBodySchema }),
   pluginOperation('GET', 'plugins/events', 'Subscribe to plugin lifecycle events'),
   pluginOperation('GET', item + '/schedules', 'List the plugin’s schedules'),
   ...['pause', 'resume', 'run-now'].map(action => pluginOperation('POST', schedule + '/' + action, 'Apply ' + action + ' to the schedule')),

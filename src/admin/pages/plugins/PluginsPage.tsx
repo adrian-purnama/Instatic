@@ -78,15 +78,8 @@ export function PluginsPage() {
             <p className={styles.error}>{error}</p>
             {isSandboxRelatedError(error) && (
               <p className={styles.errorHint}>
-                This looks like a plugin sandbox issue. See the{' '}
-                <a
-                  href="https://github.com/corebunch/instatic/blob/main/docs/features/plugin-system.md"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  sandbox documentation
-                </a>
-                {' '}for what's allowed inside plugin code.
+                This looks like a plugin sandbox issue: the plugin tried something
+                that isn't allowed inside plugin code.
               </p>
             )}
           </div>

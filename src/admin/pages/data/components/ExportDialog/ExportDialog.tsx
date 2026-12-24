@@ -40,6 +40,7 @@ import { FolderGlyphIcon } from 'pixel-art-icons/icons/folder-glyph'
 import { CornerDownLeftIcon } from 'pixel-art-icons/icons/corner-down-left'
 import { useExportEstimate } from './useExportEstimate'
 import styles from './ExportDialog.module.css'
+import { BRAND } from '@admin/brand'
 
 // ---------------------------------------------------------------------------
 // Public props
@@ -388,7 +389,7 @@ export function ExportDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      eyebrow="Instatic"
+      eyebrow={BRAND.name}
       title="Export site"
       size="2xl"
       bodyClassName={styles.body}

@@ -26,6 +26,7 @@ import { Button } from '@ui/components/Button'
 import { cn } from '@ui/cn'
 import styles from './AdminCanvasLayout.module.css'
 import type { RuntimeScriptValidationState } from '@admin/pages/site/hooks/useRuntimeScriptDiagnostics'
+import { BRAND } from '@admin/brand'
 
 // Register the editor-only runtime graph from the lazy body, not the route
 // shell. The toolbar/chrome can paint without block definitions or loop
@@ -170,7 +171,7 @@ function ImportHtmlModalLoading() {
       open={true}
       onClose={closeModal}
       title="Import HTML"
-      eyebrow="Instatic"
+      eyebrow={BRAND.name}
       size="lg"
       className={styles.importHtmlLoadingDialog}
       bodyClassName={styles.importHtmlLoadingBody}

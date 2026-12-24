@@ -493,15 +493,18 @@ export async function buildPlugin(
     )
   }
 
-  // 5b. Marketplace icon — passthrough copy. The manifest path is
+  // 5b. Marketplace and menu icons — passthrough copy. The manifest path is
   // validated by the schema (no `..` traversal, allowed extensions only),
   // so a missing file is the only realistic failure here.
-  if (definition.manifest.icon) {
-    const iconSource = join(absoluteSource, definition.manifest.icon)
+  // An admin page's `icon` is a file only when it names an SVG at the root.
+  const pageIcons = definition.manifest.adminPages.flatMap(({ icon }) => (icon && /^[\w-][\w.-]*\.svg$/.test(icon) ? [icon] : []))
+  for (const icon of new Set([definition.manifest.icon, ...pageIcons])) {
+    if (!icon) continue
+    const iconSource = join(absoluteSource, icon)
     if (!existsSync(iconSource)) {
-      throw new Error(`Plugin icon "${definition.manifest.icon}" not found at ${iconSource}`)
+      throw new Error(`Plugin icon "${icon}" not found at ${iconSource}`)
     }
-    await copyFile(iconSource, join(distDir, definition.manifest.icon))
+    await copyFile(iconSource, join(distDir, icon))
   }
 
   // 6. Zip — skipped during `dev` mode where the dist directory is synced

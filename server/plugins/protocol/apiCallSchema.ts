@@ -60,6 +60,7 @@ import { MailSendArgsSchema, MailSendExternalArgsSchema } from './schemas/mail'
 import {
   MembersSendSignInLinkArgsSchema,
   MembersEmailStatusArgsSchema,
+  MembersSignInSettingsArgsSchema,
   MembersDeletedSinceArgsSchema,
   MembersEnsureArgsSchema,
   MembersExportProviderArgsSchema,
@@ -179,6 +180,7 @@ export const ApiCallSchemas = {
   'cms.members.ensure': apiCallSchema('cms.members.ensure', MembersEnsureArgsSchema),
   'cms.members.sendSignInLink': apiCallSchema('cms.members.sendSignInLink', MembersSendSignInLinkArgsSchema),
   'cms.members.emailStatus': apiCallSchema('cms.members.emailStatus', MembersEmailStatusArgsSchema),
+  'cms.members.signInSettings': apiCallSchema('cms.members.signInSettings', MembersSignInSettingsArgsSchema),
   'cms.members.exportProvider': apiCallSchema('cms.members.exportProvider', MembersExportProviderArgsSchema),
   'cms.members.deletedSince': apiCallSchema('cms.members.deletedSince', MembersDeletedSinceArgsSchema),
   'cms.members.tags.grant': apiCallSchema('cms.members.tags.grant', MembersTagsGrantArgsSchema),

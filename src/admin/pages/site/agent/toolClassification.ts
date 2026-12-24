@@ -61,4 +61,7 @@ export const SITE_MUTATION_TOOLS: ReadonlySet<string> = new Set([
   'site_set_spacing_scale',
   'site_write_code_asset',
   'site_patch_code_asset',
+  'site_delete_code_asset',
+  'site_delete_tokens',
+  'site_set_settings',
 ])

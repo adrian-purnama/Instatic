@@ -44,6 +44,8 @@ The sidebar also exposes an editor-only **Canvas preview** dropdown (`default`, 
 
 `mode: 'member'` turns the form into a member action (sign up, sign in, reset password, update profile, …) instead of a table submission. It posts to `/_instatic/members/<action>` and has no target table, honeypot or challenge: the member endpoints carry their own origin checks and rate limits. See [members](members.md) → "Building member pages in the editor".
 
+A published message carries `data-instatic-form-message`, and HTML import maps an element with that attribute back to `base.form-message`.
+
 `base.form-message` with `kind: error` can name one field (`fieldName`); it then shows only errors about that field.
 
 ## Auto Wiring

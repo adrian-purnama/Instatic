@@ -12,13 +12,9 @@ import { Type } from '@core/utils/typeboxHelpers'
 import type { AiTool, ToolContext } from '../../runtime/types'
 import { createAuditEvent } from '../../../repositories/audit'
 import { publishDraftSite } from '../../../publish/publishSite'
+import { mcpAuditMetadata, type McpToolRuntime } from './toolRuntime'
 
-export interface McpPublishRuntime {
-  connectorId: string
-  uploadsDir: string
-}
-
-export function createPublishMcpTool(runtime?: McpPublishRuntime): AiTool {
+export function createPublishMcpTool(runtime?: McpToolRuntime): AiTool {
   return {
     name: 'site_publish',
     description:
@@ -29,7 +25,7 @@ export function createPublishMcpTool(runtime?: McpPublishRuntime): AiTool {
     requiredCapabilities: ['pages.publish'],
     inputSchema: Type.Object({}, { additionalProperties: false }),
     handler: async (_input, ctx: ToolContext) => {
-      if (!runtime) {
+      if (!runtime?.uploadsDir) {
         throw new Error('MCP publish runtime uploads directory is not configured.')
       }
 
@@ -41,8 +37,7 @@ export function createPublishMcpTool(runtime?: McpPublishRuntime): AiTool {
         targetId: 'default',
         metadata: {
           publishedPages: result.publishedPages,
-          source: 'mcp',
-          connectorId: runtime.connectorId,
+          ...mcpAuditMetadata(runtime),
         },
       })
       return result

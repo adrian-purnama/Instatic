@@ -9,7 +9,9 @@
  *
  * This is the one place plugin code learns who the site member is. The
  * session cookie itself never reaches a plugin (`routeIo.ts` strips it);
- * the host resolves the member and passes a plain record.
+ * the host resolves the member and passes a plain record. It works the same way
+ * round: a plugin holding `members.signin` answers with the member to sign in,
+ * and the host makes the session and sets the cookie (`signInMember`).
  *
  * A member route answers the member's browser (the session cookie). One the
  * plugin opened to apps (`{ app: { scope } }`) also answers an app the member
@@ -19,13 +21,14 @@
  * (`routeIo.ts` drops the header).
  */
 import type { DbClient } from '../db/client'
-import { isStateChangingMethod, originAllowed } from '../auth/security'
-import { jsonResponse, readBytesWithLimit, RequestBodyTooLargeError } from '../http'
+import { clientIp, isStateChangingMethod, originAllowed } from '../auth/security'
+import { jsonResponse, readBytesWithLimit, RequestBodyTooLargeError, setCookieHeader } from '../http'
 import { pluginAppScope } from '@core/members'
 import { memberAppIssuer } from '../members/apps/protocol'
 import { findMemberApp, findMemberAppAccess, touchMemberAppGrant } from '../members/apps/store'
 import { originOk } from '../members/handlers'
-import { resolveSignedInMember } from '../members/sessions'
+import { signInForPlugin } from '../members/service'
+import { memberSessionCookie, resolveSignedInMember } from '../members/sessions'
 import { findMemberById, toCurrentMember } from '../members/repository'
 import { findPluginRouteAccess, runRouteInWorker } from './host/rpc'
 import { hostPluginHasPermission } from './host/registry'
@@ -122,6 +125,27 @@ function pluginMayReadMembers(pluginId: string): boolean {
   return hostPluginHasPermission(pluginId, 'members.read')
 }
 
+/** Send a plugin's answer with a new session for the member it vouches for. */
+async function signInMember(
+  db: DbClient,
+  req: Request,
+  pluginId: string,
+  memberId: string,
+  response: Response,
+): Promise<Response> {
+  if (!hostPluginHasPermission(pluginId, 'members.signin')) {
+    console.error(`[plugin:${pluginId}] signing a member in needs the "members.signin" permission`)
+    return refuse(500, 'Plugin route failed')
+  }
+  const ctx = { db, ipAddress: clientIp(req), userAgent: req.headers.get('user-agent') }
+  const outcome = await signInForPlugin(ctx, { memberId, pluginId })
+  if (!outcome.ok || !outcome.session || outcome.session === 'clear') return refuse(403, 'This account cannot sign in')
+  setCookieHeader(response, memberSessionCookie(req, outcome.session.token, outcome.session.expiresAt))
+  // An answer that carries a session is for one visitor, whatever the plugin says.
+  response.headers.set('cache-control', PRIVATE['cache-control'])
+  return response
+}
+
 export async function handlePublicPluginRouteRequest(req: Request, db: DbClient, url: URL): Promise<Response> {
   const rest = url.pathname.slice(PUBLIC_PLUGIN_PATH_PREFIX.length)
   const slash = rest.indexOf('/')
@@ -187,7 +211,11 @@ export async function handlePublicPluginRouteRequest(req: Request, db: DbClient,
     member = pluginMayReadMembers(pluginId) ? await signedInMember(db, req) : null
   }
 
-  const response = await runRouteInWorker({ pluginId, method: req.method, path: routePath, request, user: null, member, app })
+  const response = await runRouteInWorker({
+    pluginId, method: req.method, path: routePath, request, user: null, member, app,
+    // An app's call has no browser to give a session cookie to.
+    ...(app ? {} : { signIn: (memberId: string, answer: Response) => signInMember(db, req, pluginId, memberId, answer) }),
+  })
   // What a plugin answers for one member must not be kept by a shared cache.
   if (member && !response.headers.has('cache-control')) response.headers.set('cache-control', PRIVATE['cache-control'])
   return response

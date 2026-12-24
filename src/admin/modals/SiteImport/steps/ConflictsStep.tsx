@@ -39,7 +39,7 @@ function withRenameTarget(
 const FILE_STATE_LABEL: Record<FileConflict['state'], string> = {
   unchanged: 'unchanged',
   changed: 'changed in this import',
-  edited: 'edited in Instatic since the last import',
+  edited: 'edited here since the last import',
   differs: 'content differs',
 }
 

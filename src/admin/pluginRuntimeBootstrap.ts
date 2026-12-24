@@ -177,6 +177,7 @@ async function doInstall(): Promise<void> {
       useEditorCommand: hostHooksMod.useEditorCommand,
       useCanvasNodeRect: hostHooksMod.useCanvasNodeRect,
       useCanvasViewport: hostHooksMod.useCanvasViewport,
+      usePluginTableGrants: hostHooksMod.usePluginTableGrants,
     }),
     pluginSdk: Object.freeze({
       PLUGIN_API_VERSION: pluginSdkMod.PLUGIN_API_VERSION,

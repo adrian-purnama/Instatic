@@ -251,7 +251,7 @@ export function MemberAppsDialog({
                   maxLength={80}
                   disabled={busy}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="Instatic Desktop"
+                  placeholder="Desktop app"
                 />
                 <p className={dialogStyles.hint}>Members see this name when the app asks them to sign in.</p>
               </div>

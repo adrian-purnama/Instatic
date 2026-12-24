@@ -125,7 +125,7 @@ Iterates rows in any `data_table`. The user picks the table in the Properties pa
 
 **Table id.** `filters.tableId` is the table's logical id; the source addresses the stored row of the branch being rendered itself. An id that holds the branch separator (`:`) names no table and yields no items. An admin render made for a signed-in reader also passes `openTableIds`, the only tables that reader may read rows from; a table outside it yields no items unless it is in `publicTableIds`, whose published rows on main any visitor can open.
 
-**Filtering by a cell.** Three `filters` keys carry the condition: `cellField` (a field id from the selected table), `cellOperator`, and `cellValue`. The operator set is closed — `is`, `isNot`, `isTrue`, `isFalse`, `isSet`, `isEmpty` — and `parseCellFilter` in `src/core/loops/cellFilter.ts` returns `null` for anything absent or half-configured, so a loop mid-edit keeps listing everything rather than silently emptying.
+**Filtering by a cell.** Three `filters` keys carry the condition: `cellField` (a field id from the selected table), `cellOperator`, and `cellValue`. The operator set is closed — `is`, `isNot`, `isTrue`, `isFalse`, `isSet`, `isEmpty` — and `parseCellFilter` in `src/core/loops/cellFilter.ts` returns `null` for anything absent or half-configured, so a loop mid-edit keeps listing everything rather than silently emptying. In imported or agent-written HTML the three keys are `data-cell-field`, `data-cell-operator` and `data-cell-value` on `<instatic-loop>`; the import warns (`loop-invalid-filter`) when the condition would be ignored.
 
 **Sorting by a cell.** `orderBy` also accepts `cell:<fieldId>`, read by `parseCellOrder`. Riding on `orderBy` rather than a separate prop means every caller that already threads it — the publisher, the canvas preview endpoint, imported `data-order-by` attributes — supports cell sorting without further plumbing. Number fields use numeric comparison in both dialects; missing, null and non-number values sort last in either direction. Other scalar fields compare as text, so ISO dates sort chronologically. Field metadata selects the comparison type: authors keep actual numbers in their cells rather than formatting values to influence ordering.
 
@@ -422,7 +422,7 @@ Subscription granularity: the hook never subscribes to the whole `site` document
 
 ### Build a loop with the AI agent
 
-The site-scope AI agent stays on the HTML-native edit surface. It calls `list_loop_sources` to get valid source ids, table ids, order options, and `{currentEntry.field}` tokens, then inserts an `<instatic-loop>` marker through `insertHtml` / `replaceNodeHtml`. It leaves out `data-direction` so the list keeps its source's `defaultDirection` (returned by `list_loop_sources`), and adds it only to reverse that:
+The site-scope AI agent stays on the HTML-native edit surface. It calls `list_loop_sources` to get valid source ids, table ids, order options, and `{currentEntry.field}` tokens, then inserts an `<instatic-loop>` marker through `insertHtml` / `replaceNodeHtml`. It leaves out `data-direction` so the list keeps its source's `defaultDirection` (returned by `list_loop_sources`), and adds it only to reverse that. `data-cell-field="<field id>" data-cell-operator="is" data-cell-value="<value>"` limits a `data.rows` list to matching rows:
 
 ```html
 <instatic-loop data-source-id="data.rows" data-table-id="tbl_posts" data-order-by="publishedAt" data-limit="3">

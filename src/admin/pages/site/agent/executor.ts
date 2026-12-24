@@ -39,6 +39,7 @@ import {
   ReadCodeAssetInputSchema,
   WriteCodeAssetInputSchema,
   PatchCodeAssetInputSchema,
+  DeleteCodeAssetInputSchema,
   InspectCodeRuntimeInputSchema,
   AddPageInputSchema,
   DeletePageInputSchema,
@@ -47,6 +48,8 @@ import {
   SetPageTemplateInputSchema,
   SetPageSeoInputSchema,
   ClearPageTemplateInputSchema,
+  DeleteTokensInputSchema,
+  SetSiteSettingsInputSchema,
   RenderSnapshotInputSchema,
   type GetNodeHtmlInput,
   type ReadDocumentInput,
@@ -78,7 +81,10 @@ import {
   runSetTypeScale,
   runSetSpacingScale,
 } from './tokenRunners'
+import { runDeleteTokens } from './deleteTokensTool'
+import { runSetSiteSettings } from './siteSettingsTool'
 import {
+  runDeleteCodeAsset,
   runInspectCodeRuntime,
   runListCodeAssets,
   runPatchCodeAsset,
@@ -406,6 +412,8 @@ export async function executeAgentTool(
         return await runWriteCodeAsset(parseValue(WriteCodeAssetInputSchema, rawInput))
       case 'site_patch_code_asset':
         return await runPatchCodeAsset(parseValue(PatchCodeAssetInputSchema, rawInput))
+      case 'site_delete_code_asset':
+        return runDeleteCodeAsset(parseValue(DeleteCodeAssetInputSchema, rawInput))
       case 'site_inspect_code_runtime':
         return runInspectCodeRuntime(parseValue(InspectCodeRuntimeInputSchema, rawInput))
       case 'site_assign_class':
@@ -436,6 +444,10 @@ export async function executeAgentTool(
         return runSetTypeScale(rawInput)
       case 'site_set_spacing_scale':
         return runSetSpacingScale(rawInput)
+      case 'site_delete_tokens':
+        return await runDeleteTokens(parseValue(DeleteTokensInputSchema, rawInput))
+      case 'site_set_settings':
+        return runSetSiteSettings(parseValue(SetSiteSettingsInputSchema, rawInput))
       case 'site_render_snapshot': {
         const parsed = parseValue(renderSnapshotSchema, rawInput)
         // Default to the breakpoint the user is actually viewing, not the first

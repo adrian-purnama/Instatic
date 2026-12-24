@@ -100,6 +100,8 @@ src/admin/pages/site/agent/
 ├── documentTools.ts        — list/read/open document helpers for pages, templates, and visual components, plus active-document node lookup
 ├── htmlTools.ts            — site_insert_html / site_replace_node_html runners and the stripped / head-only import notices (split from executor.ts)
 ├── tokenRunners.ts         — site_set_color_tokens / site_set_font_tokens / site_set_type_scale / site_set_spacing_scale runners (split from executor.ts)
+├── deleteTokensTool.ts     — site_delete_tokens runner (color tokens, font tokens, installed families)
+├── siteSettingsTool.ts     — site_set_settings runner (language, favicon)
 ├── renderEvidence.ts       — captureAgentRenderSnapshot (site_render_snapshot tool)
 ├── storeRef.ts             — setAgentStoreApi / getAgentStoreApi (avoids store ↔ executor cycle)
 └── types.ts                — ServerStreamEvent, AgentMessage, AgentRequestBody, …
@@ -464,6 +466,7 @@ Scripts and user stylesheets live in `site.files[]`; runtime targeting and loadi
 | `site_read_code_asset`      | `{ fileId? \| path?, part?, maxChars? }`   | `{ fileId, path, type, content, hash, runtime, pageInfo }` | Read an exact script/stylesheet content slice. The `hash` is for the full file; page through with `pageInfo.nextPart` |
 | `site_write_code_asset`     | `{ path, type, content, runtime?, dependencies? }` | asset summary + `{ action, dependencies }` | Create or replace a runtime script/stylesheet and normalize its runtime config. Existing paths are updated, new paths are created. For module scripts, `dependencies` is a package-name → version/range map added to `site.packageJson.dependencies` |
 | `site_patch_code_asset`     | `{ fileId? \| path?, expectedHash, replacements }` | asset summary + `{ replacements }` | Apply exact text replacements only when `expectedHash` matches the latest content. Ambiguous matches require a wider `oldText` or explicit `replaceAll:true` |
+| `site_delete_code_asset`    | `{ fileId? \| path? }` | `{ deleted: { fileId, path, type } }` | Delete one script or stylesheet with its runtime config. Declared npm dependencies stay in the manifest |
 | `site_inspect_code_runtime` | `{ document?: { type, id } }`              | `{ pageId, document, scripts, styles }` | Report which runtime scripts/stylesheets apply to the current page/template or supplied page/template document ref |
 
 `site_insert_html` / `site_replace_node_html` intentionally strip `<script>` elements and inline event handlers (`onclick`, `onload`, etc.). When a request needs behavior, the agent should use `site_write_code_asset({ type: "script", ... })` and then `site_inspect_code_runtime`, not raw `<script>` tags or event attributes in HTML.
@@ -508,9 +511,11 @@ The agent works **design-system-first**: it establishes or reuses tokens, then r
 | Tool                | Input                                                                 | Success `data`                              | What it does                                          |
 |---------------------|----------------------------------------------------------------------|---------------------------------------------|-------------------------------------------------------|
 | `site_set_color_tokens`  | `{ tokens: [{ slug, lightValue, category?, darkValue?, darkModeEnabled? }] }` | `{ tokens: [{ slug, ref, action }] }` | Create/update color tokens → `var(--<slug>)` + utilities/variants |
-| `site_set_font_tokens`   | `{ tokens: [{ name, variable?, fallback?, googleFamily?, variants?, subsets?, familyId? }] }` | `{ tokens: [{ name, variable, ref, installed?, action }] }` | Create/update font tokens. `googleFamily` installs a new web font via `POST /admin/api/cms/fonts/install` then binds the token; `familyId` references an already-installed family; neither = fallback-only. Prefer exactly one of `googleFamily`/`familyId`; if both are sent, `googleFamily` wins and the stale `familyId` is ignored |
+| `site_set_font_tokens`   | `{ tokens: [{ name, variable?, fallback?, googleFamily?, variants?, subsets?, customFamily?, files?: [{ mediaAssetId, variant }], familyId?: string \| null }] }` | `{ tokens: [{ name, variable, ref, installed?, action }] }` | Create/update font tokens. `googleFamily` installs a new web font via `POST /admin/api/cms/fonts/install` then binds the token; `customFamily` + `files` registers font files already in the media library via `POST /admin/api/cms/fonts/custom`; `familyId` references an already-installed family and `familyId: null` unbinds the token; none = the binding stays as it is (a new token is fallback-only). Every token's font source is checked before the first install, so an unknown `familyId` or a wrong combination changes nothing. Prefer exactly one of `googleFamily`/`familyId`; if both are sent, `googleFamily` wins and the stale `familyId` is ignored |
 | `site_set_type_scale`    | `{ groupId?, namingConvention?, steps?, baseScaleIndex?, min?: { fontSize?, scaleRatio? }, max?: {…} }` | `{ groupId, action, namingConvention, generatedVars }` | Configure the typography scale → `--text-*`. Creates the group if none exists, else updates it |
 | `site_set_spacing_scale` | `{ groupId?, namingConvention?, steps?, baseScaleIndex?, min?: { size?, scaleRatio? }, max?: {…} }` | `{ groupId, action, namingConvention, generatedVars }` | Configure the spacing scale → `--space-*`. Same shape as `site_set_type_scale` but `min`/`max` carry `size` |
+| `site_delete_tokens`     | `{ colorSlugs?, fontVariables?, fontFamilies? }` | `{ deleted, stillReferenced, warnings? }` | Delete color tokens (with their generated variants and utility classes), font tokens and installed font families. All names are resolved first: one unknown name, or a family a remaining token uses, deletes nothing. `stillReferenced` names deleted variables the site still mentions |
+| `site_set_settings`      | `{ language?, faviconUrl?: string \| null }` | `{ language, faviconUrl }` | Site-wide settings, `site.structure.edit`. `language` is stored as a canonical BCP 47 tag; `faviconUrl` takes a root-relative path or an https URL, `null` clears it |
 
 **Capture**
 
@@ -879,6 +884,8 @@ unblocks deletion of the credential that had been protected by the default FK.
   - `src/admin/pages/site/agent/pageContext.ts` — `buildCurrentPageContext`
   - `src/admin/pages/site/agent/executor.ts` — write-tool browser dispatcher + auto-navigation
   - `src/admin/pages/site/agent/tokenRunners.ts` — design-system token tool runners (`site_set_color_tokens`, `site_set_font_tokens`, `site_set_type_scale`, `site_set_spacing_scale`)
+  - `src/admin/pages/site/agent/deleteTokensTool.ts` — `site_delete_tokens` runner
+  - `src/admin/pages/site/agent/siteSettingsTool.ts` — `site_set_settings` runner
   - `src/admin/pages/site/agent/agentConfig.ts` — API path constants
   - `src/admin/pages/site/agent/renderEvidence.ts` — `captureAgentRenderSnapshot`
   - `src/admin/pages/site/agent/types.ts` — `ServerStreamEvent`, `AgentMessage`, `AgentRequestBody`, …

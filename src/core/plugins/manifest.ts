@@ -13,6 +13,7 @@ import {
   isCompatiblePluginApiVersion,
   MIN_SUPPORTED_PLUGIN_API_VERSION,
   OWN_CREATED_TABLES_MARKER,
+  OWNER_GRANTED_TABLES_MARKER,
   PLUGIN_API_VERSION,
   PluginManifestSchema,
   permissionLabel as sdkPermissionLabel,
@@ -294,6 +295,12 @@ export function parsePluginManifest(input: unknown): PluginManifest {
           throw new Error(`Invalid plugin manifest: duplicate mode "${mode}" in \`contentAccess\` for table "${entry.table}"`)
         }
         seenModes.add(mode)
+
+        if (entry.table === OWNER_GRANTED_TABLES_MARKER && mode !== 'read') {
+          throw new Error(
+            `Invalid plugin manifest: \`contentAccess\` for "${OWNER_GRANTED_TABLES_MARKER}" may only declare mode "read", not "${mode}".`,
+          )
+        }
 
         const requiredPermission = CONTENT_ACCESS_MODE_PERMISSIONS[mode]
 

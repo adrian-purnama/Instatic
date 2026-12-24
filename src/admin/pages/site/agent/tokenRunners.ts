@@ -9,13 +9,14 @@
  * / font actions. All four are create-or-update — keyed by color slug, font
  * variable, or scale group — so re-running patches in place.
  *
- * `set_font_tokens` can install a brand-new Google web font: it POSTs to
- * `/admin/api/cms/fonts/install` (downloads the woff2 files server-side, gated
- * by `site.style.edit` via the session cookie), merges the returned `FontEntry`
- * into the library, then binds the token to it.
+ * `set_font_tokens` can add a font before binding it: a Google web font through
+ * `/admin/api/cms/fonts/install` (the server downloads the woff2 files) or an
+ * uploaded one through `/fonts/custom` (media-library files). Both routes are
+ * gated by `site.style.edit` via the session cookie and return a `FontEntry`,
+ * which is merged into the library.
  */
 
-import { Type, parseValue } from '@core/utils/typeboxHelpers'
+import { parseValue, type Static } from '@core/utils/typeboxHelpers'
 import {
   aiToolError,
   aiToolOk,
@@ -25,9 +26,9 @@ import {
   SetTypeScaleInputSchema,
   SetSpacingScaleInputSchema,
 } from '@core/ai'
-import { apiRequest } from '@core/http'
+import { installCmsGoogleFont, registerCustomFont } from '@core/persistence/cmsFonts'
 import { getErrorMessage } from '@core/utils/errorMessage'
-import { FontEntrySchema, normalizeFontTokenVariable } from '@core/fonts'
+import { normalizeFontTokenVariable, type FontEntry, type SiteFontsSettings } from '@core/fonts'
 import type { EditorStore } from '@site/store/types'
 import { getAgentStoreApi } from './storeRef'
 
@@ -37,9 +38,6 @@ const getStoreState = (): EditorStore => getAgentStoreApi<EditorStore>().getStat
 // (`src/core/ai/toolSchemas.ts`) — the SAME schemas the server advertises in
 // `server/ai/tools/site/writeTools.ts`. Imported above; validated with
 // `parseValue` below.
-
-/** Validates the `/admin/api/cms/fonts/install` 201 body. */
-const FontInstallResponseSchema = Type.Object({ font: FontEntrySchema })
 
 // ---------------------------------------------------------------------------
 // Runners
@@ -86,6 +84,38 @@ export function runSetColorTokens(rawInput: unknown): AiToolOutput {
   })
 }
 
+type FontTokenInput = Static<typeof SetFontTokensInputSchema>['tokens'][number]
+
+/** The reason a token's font source cannot be used, or null when it can. */
+function fontSourceError(t: FontTokenInput, fonts: SiteFontsSettings | null | undefined): string | null {
+  if (t.googleFamily && t.customFamily) {
+    return `Font token "${t.name}": pass googleFamily or customFamily, not both.`
+  }
+  if (Boolean(t.customFamily) !== Boolean(t.files)) {
+    return `Font token "${t.name}": customFamily and files go together.`
+  }
+  if (t.googleFamily || t.customFamily || !t.familyId) return null
+  const items = fonts?.items ?? []
+  if (items.some((font) => font.id === t.familyId)) return null
+  const installed = items.map((font) => `${font.family} (${font.id})`).join(', ') || 'none'
+  return `Font token "${t.name}": no installed font has familyId "${t.familyId}". Installed: ${installed}.`
+}
+
+/** Install or register the font a token names; null when it names none. */
+async function addNamedFont(t: FontTokenInput): Promise<FontEntry | null> {
+  if (t.googleFamily) {
+    return installCmsGoogleFont({
+      family: t.googleFamily,
+      variants: t.variants ?? ['400', '700'],
+      subsets: t.subsets ?? ['latin'],
+    })
+  }
+  if (t.customFamily && t.files) {
+    return registerCustomFont({ family: t.customFamily, files: t.files })
+  }
+  return null
+}
+
 export async function runSetFontTokens(rawInput: unknown): Promise<AiToolOutput> {
   const input = parseValue(SetFontTokensInputSchema, rawInput)
   const store = getStoreState()
@@ -98,33 +128,30 @@ export async function runSetFontTokens(rawInput: unknown): Promise<AiToolOutput>
     action: 'created' | 'updated'
   }> = []
 
+  // Check every token before the first install, so a bad one changes nothing.
+  for (const t of input.tokens) {
+    const sourceError = fontSourceError(t, store.site.settings.fonts)
+    if (sourceError) return aiToolError(sourceError)
+  }
+
   for (const t of input.tokens) {
     // Be lenient with model-authored args: the tool description asks for
     // googleFamily XOR familyId, but models sometimes send both after reading
-    // existing site state. Installing the named Google family is the clearer
-    // intent, so prefer it and ignore the stale/preexisting id.
-    let familyId = t.googleFamily ? undefined : t.familyId
+    // existing site state. Installing the named family is the clearer intent,
+    // so prefer it and ignore the stale/preexisting id.
+    let familyId = t.familyId
     let installed: string | undefined
-    if (t.googleFamily) {
-      try {
-        const { font } = await apiRequest('/admin/api/cms/fonts/install', {
-          method: 'POST',
-          body: {
-            family: t.googleFamily,
-            variants: t.variants ?? ['400', '700'],
-            subsets: t.subsets ?? ['latin'],
-          },
-          schema: FontInstallResponseSchema,
-          fallbackMessage: 'Font install failed',
-        })
+    try {
+      const font = await addNamedFont(t)
+      if (font) {
         const committed = store.addFont(font)
         familyId = committed.id
         installed = committed.family
-      } catch (err) {
-        return aiToolError(
-          `Failed to install font "${t.googleFamily}": ${getErrorMessage(err, 'install failed')}`,
-        )
       }
+    } catch (err) {
+      return aiToolError(
+        `Failed to install font "${t.googleFamily ?? t.customFamily}": ${getErrorMessage(err, 'install failed')}`,
+      )
     }
 
     // Create-or-update by normalized variable (defaults from the name).

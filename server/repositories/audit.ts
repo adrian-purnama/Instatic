@@ -55,6 +55,8 @@ const AuditActionSchema = Type.Union([
   Type.Literal('branch.review.decline'),
   Type.Literal('branch.review.comment'),
   Type.Literal('version.restore'),
+  // A host put a ready-made site on this one (Manager API); metadata says where.
+  Type.Literal('site.template.apply'),
   Type.Literal('plugin.install'),
   Type.Literal('plugin.update'),
   Type.Literal('plugin.enable'),

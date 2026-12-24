@@ -312,6 +312,28 @@ describe('plugin manifest validation', () => {
     ).toEqual(['local.enabled'])
   })
 
+  it('gives a page its own menu icon only for an SVG file in its package', () => {
+    const iconUrlFor = (icon?: string) => {
+      const manifest = parsePluginManifest({
+        id: 'local.icon',
+        name: 'Icon',
+        version: '1.0.0',
+        apiVersion: 1,
+        permissions: ['admin.navigation'],
+        adminPages: [{ id: 'dashboard', title: 'Icon', icon, content: { kind: 'markdown', heading: 'Icon', body: 'Hello' } }],
+      })
+      const installed = { ...manifest, assetBasePath: '/uploads/plugins/local.icon/1.0.0' }
+      return collectEnabledAdminPages([
+        { manifest: installed, enabled: true, grantedPermissions: ['admin.navigation'] },
+      ])[0]!.iconUrl
+    }
+
+    expect(iconUrlFor('menu-icon.svg')).toBe('/uploads/plugins/local.icon/1.0.0/menu-icon.svg')
+    for (const other of [undefined, 'dashboard', '../secret.svg', 'a/b.svg', '") red.svg', 'icon.png']) {
+      expect(iconUrlFor(other)).toBeUndefined()
+    }
+  })
+
   it('does not collect admin pages from plugins with lifecycle errors', () => {
     const manifest = parsePluginManifest({
       id: 'local.error',

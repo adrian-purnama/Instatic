@@ -249,8 +249,8 @@ export function SettingsModal() {
                 <Kbd>Esc</Kbd>
                 <span>close</span>
               </Button>
-              <p className={s.versionLabel} title="The Instatic release this site is running">
-                Instatic v{INSTATIC_VERSION}
+              <p className={s.versionLabel} title="The release this site is running">
+                v{INSTATIC_VERSION}
               </p>
             </div>
           </div>

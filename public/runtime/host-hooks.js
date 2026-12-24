@@ -6,7 +6,7 @@
  *
  * Plugins import editor + plugin-runtime hooks from this package:
  *   useEditorStore, usePluginSettings, usePluginContext,
- *   usePluginRoutes, useEditorCommand
+ *   usePluginRoutes, useEditorCommand, usePluginTableGrants
  *
  * The host's main bundle populates `globalThis.__instatic.hostHooks`
  * with the live hook implementations and the React context they
@@ -33,3 +33,4 @@ export const usePluginRoutes = G.usePluginRoutes
 export const useEditorCommand = G.useEditorCommand
 export const useCanvasNodeRect = G.useCanvasNodeRect
 export const useCanvasViewport = G.useCanvasViewport
+export const usePluginTableGrants = G.usePluginTableGrants

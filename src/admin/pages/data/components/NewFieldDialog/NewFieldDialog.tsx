@@ -22,12 +22,9 @@ import styles from './NewFieldDialog.module.css'
 import { getErrorMessage } from '@core/utils/errorMessage'
 import {
   FIELD_TYPE_OPTIONS,
-  fieldIdFromLabel,
-  fieldIdError,
-  makeOption,
-  slugifyOptionValue,
   type DraftOption,
 } from './newFieldDialogModel'
+import { fieldIdFromLabel, fieldIdError, makeOption, slugifyOptionValue } from '@core/data/fieldIds'
 import { FieldTypeSettings } from './FieldTypeSettings'
 
 function isStepUpCancelled(err: unknown): boolean {

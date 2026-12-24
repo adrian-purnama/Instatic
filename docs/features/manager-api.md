@@ -26,8 +26,9 @@ both together.
 
 - Provisioning, version switching, domains, logs. Those are the host's job
   (Railway GraphQL API), driven by the desktop app.
-- Site-bundle (ZIP export/import) transfer. That is a separate, existing
-  feature; this API does not use it and there is no fallback route to it.
+- Site-bundle (ZIP export/import) transfer as a way to push or pull. That is a
+  separate, existing feature. The one use of a bundle here is putting a
+  template on a site (`POST /site-templates`).
 - Media held by non-local storage adapters (S3 and similar). Their rows travel
   in the database; their bytes stay where they are.
 
@@ -146,6 +147,74 @@ the owner role. The session is fully signed in, MFA included: the manager
 token already allows replacing the whole database, so a second factor would
 protect nothing here. The sign-in is recorded as `login.success` with
 `method: "manager-link"` in the audit log.
+
+### Bootstrap (hosting a site for a customer)
+
+Lets a host set a fresh site up before its address is public, so nobody can
+claim it first through the setup form. Code: `server/manager/bootstrap.ts`.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /bootstrap` | Body `{ "siteName", "ownerEmail", "customerEmail" }`. In one transaction, creates what is missing: the site, an Owner (`ownerEmail`, with a password nobody knows: open it with sign-in links), the `customer` role (every capability a role can hold except `plugins.install`: the customer runs the site but cannot upload, install or remove plugins), a starter homepage, and an invitation for `customerEmail` with that role. Returns `{ "siteCreated", "customer", "invitation" }`, `201` when the site was created, else `200`. `customer` is `invited` (no account before: `invitation` is `{ "link", "expiresAt" }`), `pending` (invited earlier, not accepted: no new link, the sent one keeps working) or `active`. Safe to call after every deploy. `409 no-public-origin` without `PUBLIC_ORIGIN`; `409 no-owner` when a site exists without an owner. |
+| `POST /customer-status` | Body `{ "email" }`. Read-only. `200 { "siteCreated", "customer", "invitationExpiresAt" }`: `customer` is `none` (no account), `pending` (invited, link still usable until `invitationExpiresAt`), `expired` (invited, link too old: issue a new one), `active` (password chosen) or `suspended`. POST so the address never appears in a URL. |
+| `POST /password-resets` | Body `{ "email" }`. `201 { "link", "expiresAt" }`, `no-store`: a link to `/admin/reset-password` for the customer who forgot their password, handed to the host instead of emailed (a hosted site often has no mail set up; the host already knows who is asking). Same single-use, one-hour tokens as "Forgot password?" on the sign-in page. `409 needs-bootstrap` before bootstrap, `409 not-active` while invited (reissue the invitation) or suspended, `403 owner` for the owner account (it signs in with `/login-links`). |
+| `POST /invitations` | Body `{ "email" }`. A new invitation link for a customer who has not accepted; the old link stops working. `201 { "link", "expiresAt" }`. `409 needs-bootstrap` before bootstrap, `409 already-active` once accepted. |
+
+Invitation links are built from `PUBLIC_ORIGIN`, never from the request's
+host, and expire after 7 days. Responses carry `cache-control: no-store`.
+
+Set `INSTATIC_PUBLIC_SETUP=off` on hosted sites: `POST /admin/api/cms/setup`
+then answers `403`, and `GET /admin/api/cms/setup/status` reports
+`needsSetup: false`, so the admin shows its sign-in screen instead of the
+setup form.
+
+### Site templates (using a ready-made site)
+
+`POST /site-templates?applyId=<id>&target=main|branch[&name=<branch name>]`
+
+Body: a site export ZIP (`docs/features/site-transfer.md`), sent as is. Answers
+`200 { "target", "branch": { "id", "name" } | null }`. The site keeps its own
+name; accounts are never touched.
+
+| `target` | Effect |
+|---|---|
+| `main` | Replaces the starter content of a new site and puts the template's published pages live. `409 site-in-use` once the site has content of its own (more than the one empty, unpublished page bootstrap seeds). |
+| `branch` | Forks main into a new branch named `name` and replaces the branch's content with the template. The live site, its drafts, media folders and redirects do not change; the template's pictures join the shared media library. A failed import deletes the branch again. |
+
+A template page at an address the site already uses takes over that page's id
+in the branch, so merging changes the page and its live version stays up until
+the site is published. Pages the template does not have are removed by the
+merge, and go offline at that moment.
+
+`applyId` (8 to 64 letters, digits, `-`, `_`) names one use. A repeated call
+with the id of a use that finished answers with its result and changes
+nothing; a `main` import that stopped halfway is finished by the repeat. Each
+use is in the audit log as `site.template.apply`.
+
+Other answers: `400 bad-request`, `400 bad-template` (not a complete site
+export), `409 needs-bootstrap`, `409 busy`.
+
+### Plugins (a host installing them for its customer)
+
+Code: `server/manager/plugins.ts`. The admin's own plugin handlers do the work,
+acting as the site's Owner, so checks, rollback and audit events are the same.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /plugins` | `{ plugins: [{ id, name, version, enabled, status, error }] }`. Never settings. |
+| `POST /plugins` | Install, update, or repeat an install. Multipart form: `file` (the plugin ZIP, at most 64 MiB) and `grantedPermissions` (a JSON array). The array must be exactly what the ZIP asks for, so a host sends the list it approved and a ZIP asking for more is refused. `201` installed, `200` updated. A failed update keeps the old version running. |
+| `PATCH /plugins/:id` | Body `{ "enabled": true \| false }`. Off keeps settings and data. |
+| `GET /plugins/:id/settings` | `{ schema, settings, secretsNeedingReentry }`: what each setting is, and its value. A stored secret reads `***`, never its value. |
+| `PUT /plugins/:id/settings` | Body `{ "settings": { … } }`. Replaces the settings: send all of them. A secret sent as `***` or left out keeps its value; empty clears it. |
+| `DELETE /plugins/:id` | Removes the plugin and its data. `?force=true` skips the plugin's own cleanup when that is what fails. |
+
+Changes answer `{ "plugin": … }` (`null` once removed) and are live at once:
+finished pages are dropped and render again from what is already published.
+The customer's drafts are not published.
+
+Other answers: `400 bad-request`, `400 plugin-refused` (the message says why),
+`404 unknown-plugin`, `409 needs-bootstrap`, `409 busy`, `422 plugin-failed`
+(installed, but its own code did not start; send a repaired ZIP or remove it).
 
 ### Files (read side, used by pull and by incremental push)
 
@@ -364,6 +433,7 @@ server/manager/
   pending.ts     Pending-restore marker and boot-time apply
   paths.ts       Every path inside the manager directory
   lock.ts        The one lock for state-changing operations
+  siteTemplate.ts  Using a site export on a new site or in a branch
   loginLinks.ts  One-time sign-in links for the site owner
   database.ts    SQLite copy / inspect helpers (bun:sqlite)
   fsUtil.ts      Safe paths, file walk, hashing, ranged responses

@@ -35,8 +35,6 @@ import { MailSolidIcon } from 'pixel-art-icons/icons/mail-solid'
 import { PackageSolidIcon } from 'pixel-art-icons/icons/package-solid'
 import { UsersSolidIcon } from 'pixel-art-icons/icons/users-solid'
 import { CodeIcon } from 'pixel-art-icons/icons/code'
-import { StarSolidIcon } from 'pixel-art-icons/icons/star-solid'
-import { SparklesSolidIcon } from 'pixel-art-icons/icons/sparkles-solid'
 import { useAdminNavigate } from '@admin/lib/useAdminNavigate'
 import { requestCmsSiteReload } from '@admin/state/adminEvents'
 import { Button } from '@ui/components/Button'
@@ -107,13 +105,6 @@ const STEPS: readonly StepDef[] = [
 ]
 
 type StepState = 'done' | 'next' | 'todo'
-
-const GITHUB_URL = 'https://github.com/CoreBunch/Instatic'
-const PRO_URL = 'https://instatic.com/pro'
-
-function openExternal(url: string) {
-  window.open(url, '_blank', 'noopener,noreferrer')
-}
 
 interface OnboardingPanelProps {
   facts: OnboardingFacts
@@ -209,20 +200,9 @@ export function OnboardingPanel({ facts, onDismiss, onFrameworkImported }: Onboa
           </h2>
           <p className={styles.headDesc}>
             {allDone
-              ? `${done} of ${total} steps complete. If Instatic is useful to you, a star helps others find it.`
+              ? `${done} of ${total} steps complete.`
               : `${done} of ${total} steps complete. Take them in any order. Your site is live the moment you publish a page.`}
           </p>
-        </div>
-        <div className={styles.headFoot}>
-          {/* Not setup steps: nothing here counts toward progress. */}
-          <Button variant="primary" size="sm" onClick={() => openExternal(GITHUB_URL)}>
-            <StarSolidIcon size={11} aria-hidden="true" />
-            Star on GitHub
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => openExternal(PRO_URL)}>
-            <SparklesSolidIcon size={11} aria-hidden="true" />
-            Explore Instatic Pro
-          </Button>
         </div>
         <div className={styles.headDismiss}>
           <Button variant="secondary" size="sm" onClick={onDismiss}>

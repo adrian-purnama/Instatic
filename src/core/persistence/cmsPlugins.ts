@@ -1,4 +1,4 @@
-import { Type } from '@sinclair/typebox'
+import { Type, type Static } from '@sinclair/typebox'
 import type {
   CmsPluginsPayload,
   InstalledPlugin,
@@ -264,6 +264,45 @@ export async function updateCmsPluginSettings(
     fallbackMessage: 'CMS plugin settings update failed',
   })
   return (body.settings as PluginSettingsRecord | undefined) ?? {}
+}
+
+// ---------------------------------------------------------------------------
+// Tables the owner lets a plugin read
+//
+// The PUT needs a fresh step-up window, like the settings PUT above.
+// ---------------------------------------------------------------------------
+
+const PluginTableGrantsEnvelope = Type.Object({
+  tables: Type.Array(Type.Object({
+    id: Type.String(),
+    slug: Type.String(),
+    name: Type.String(),
+    granted: Type.Boolean(),
+  })),
+})
+export type CmsPluginTableGrant = Static<typeof PluginTableGrantsEnvelope>['tables'][number]
+
+const tableGrantsPath = (pluginId: string) => `/admin/api/cms/plugins/${encodeURIComponent(pluginId)}/table-grants`
+
+export async function getCmsPluginTableGrants(pluginId: string): Promise<CmsPluginTableGrant[]> {
+  const body = await apiRequest(tableGrantsPath(pluginId), {
+    schema: PluginTableGrantsEnvelope,
+    fallbackMessage: 'The tables could not be loaded',
+  })
+  return body.tables
+}
+
+export async function updateCmsPluginTableGrants(
+  pluginId: string,
+  tableIds: readonly string[],
+): Promise<CmsPluginTableGrant[]> {
+  const body = await apiRequest(tableGrantsPath(pluginId), {
+    method: 'PUT',
+    body: { tableIds },
+    schema: PluginTableGrantsEnvelope,
+    fallbackMessage: 'The table could not be given to the plugin',
+  })
+  return body.tables
 }
 
 // ---------------------------------------------------------------------------

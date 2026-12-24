@@ -118,11 +118,11 @@ describe('a loop the HTML parser moved out of a table', () => {
 })
 
 /**
- * A sort key is a column, not a cell.
+ * A field needs the `cell:` prefix to sort by.
  *
- * `data-order-by` accepts any string and `fetchPublishedDataRowItems` narrows
- * it against a four-value whitelist, falling back to the source default on a
- * miss. So `data-order-by="sortHour"` — a real, populated field on the table —
+ * `data-order-by` accepts any string and `fetchPublishedDataRowItems` takes one
+ * of four columns or `cell:<field id>`, falling back to the source default on a
+ * miss. So a bare `data-order-by="sortHour"` — a real, populated field — still
  * imports cleanly, publishes, and produces an order that is not the one asked
  * for. Found in pack 023, where a night published as 22:00, 00:30, 23:00 and
  * looked like a typo in the content rather than a loop that never sorted.
@@ -138,6 +138,25 @@ describe('a loop ordered by something that is not a sort key', () => {
     expect(bad).toHaveLength(1)
     expect(bad[0]?.message).toContain('"sortHour"')
     expect(bad[0]?.message).toContain('publishedAt')
+    expect(bad[0]?.message).toContain('cell:<field id>')
+  })
+
+  it('accepts a sort by one of the table\'s own fields', () => {
+    const result = importHtml(
+      '<instatic-loop data-source-id="data.rows" data-table-id="breads" data-order-by="cell:sortHour">'
+      + '<p>x</p></instatic-loop>',
+    )
+    expect(result.warnings).toEqual([])
+  })
+
+  it('still warns about a cell sort that names no field, or on a source without cells', () => {
+    for (const attrs of [
+      'data-source-id="data.rows" data-table-id="breads" data-order-by="cell:"',
+      'data-source-id="site.pages" data-order-by="cell:price"',
+    ]) {
+      const result = importHtml(`<instatic-loop ${attrs}><p>x</p></instatic-loop>`)
+      expect(result.warnings.map((w) => w.kind)).toEqual(['loop-unknown-order-by'])
+    }
   })
 
   it('stays silent on every value the source declares', () => {
@@ -152,5 +171,34 @@ describe('a loop ordered by something that is not a sort key', () => {
 
   it('stays silent when no order is asked for', () => {
     expect(importHtml(VALID).warnings).toEqual([])
+  })
+})
+
+/**
+ * An unusable cell condition lists every row rather than none, so the page
+ * looks right and shows the wrong entries.
+ */
+describe('a loop with a condition on a cell', () => {
+  const loop = (attrs: string) => importHtml(
+    `<instatic-loop data-source-id="data.rows" data-table-id="menu" ${attrs}><p>x</p></instatic-loop>`,
+  ).warnings
+
+  it('stays silent on a complete condition', () => {
+    expect(loop('data-cell-field="category" data-cell-value="opt_1"')).toEqual([])
+    expect(loop('data-cell-field="category" data-cell-operator="isNot" data-cell-value="opt_1"')).toEqual([])
+    expect(loop('data-cell-field="featured" data-cell-operator="isTrue"')).toEqual([])
+  })
+
+  it('warns when the value, the field or a known operator is missing', () => {
+    const cases = [
+      ['data-cell-field="category"', 'data-cell-value'],
+      ['data-cell-value="opt_1"', 'data-cell-field'],
+      ['data-cell-field="price" data-cell-operator="greaterThan" data-cell-value="5"', 'isNot'],
+    ] as const
+    for (const [attrs, hint] of cases) {
+      const warnings = loop(attrs)
+      expect(warnings.map((w) => w.kind)).toEqual(['loop-invalid-filter'])
+      expect(warnings[0]?.message).toContain(hint)
+    }
   })
 })

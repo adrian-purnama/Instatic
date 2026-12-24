@@ -33,6 +33,7 @@ import {
   type ProviderSpec,
 } from '../providerCatalog'
 import styles from '@admin/shared/SettingsWorkspace/SettingsWorkspace.module.css'
+import { BRAND } from '@admin/brand'
 
 type Selection =
   | { kind: 'credential'; id: string }
@@ -460,7 +461,7 @@ function ProviderSetupPanel({
         <div className={styles.detailSectionHeader}>
           <div>
             <h3>Connection details</h3>
-            <p>Instatic validates and encrypts the credential before storing it.</p>
+            <p>{BRAND.name} validates and encrypts the credential before storing it.</p>
           </div>
         </div>
         <AddCredentialForm provider={provider} onCreated={onCreated} />

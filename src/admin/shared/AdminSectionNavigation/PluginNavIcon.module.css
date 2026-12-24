@@ -1,0 +1,8 @@
+.icon {
+    display: inline-block;
+    flex-shrink: 0;
+    width: var(--plugin-nav-icon-size);
+    height: var(--plugin-nav-icon-size);
+    background: currentColor;
+    mask: var(--plugin-nav-icon) center / contain no-repeat;
+}

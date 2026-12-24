@@ -276,6 +276,9 @@ export const PatchCodeAssetInputSchema = Type.Composite([
 ])
 export type PatchCodeAssetInput = Static<typeof PatchCodeAssetInputSchema>
 
+export const DeleteCodeAssetInputSchema = CodeAssetRefInputSchema
+export type DeleteCodeAssetInput = Static<typeof DeleteCodeAssetInputSchema>
+
 export const InspectCodeRuntimeInputSchema = Type.Object({
   document: Type.Optional(AgentDocumentRefSchema),
 })
@@ -376,11 +379,26 @@ export const SetFontTokensInputSchema = Type.Object({
       googleFamily: Type.Optional(Type.String()),
       variants: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
       subsets: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
-      familyId: Type.Optional(Type.String({ minLength: 1 })),
+      customFamily: Type.Optional(Type.String({ minLength: 1 })),
+      files: Type.Optional(Type.Array(
+        Type.Object({
+          mediaAssetId: Type.String({ minLength: 1 }),
+          variant: Type.String({ minLength: 1 }),
+        }),
+        { minItems: 1 },
+      )),
+      familyId: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()])),
     }),
     { minItems: 1 },
   ),
 })
+
+export const DeleteTokensInputSchema = Type.Object({
+  colorSlugs: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })),
+  fontVariables: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })),
+  fontFamilies: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })),
+})
+export type DeleteTokensInput = Static<typeof DeleteTokensInputSchema>
 
 /** A single scale anchor (min/max breakpoint) — `fontSize` for type, `size` for spacing. */
 const ScaleBreakpointInputSchema = (sizeKey: 'fontSize' | 'size') =>
@@ -406,6 +424,16 @@ export const SetSpacingScaleInputSchema = Type.Object({
   min: Type.Optional(ScaleBreakpointInputSchema('size')),
   max: Type.Optional(ScaleBreakpointInputSchema('size')),
 })
+
+// ---------------------------------------------------------------------------
+// Site settings
+// ---------------------------------------------------------------------------
+
+export const SetSiteSettingsInputSchema = Type.Object({
+  language: Type.Optional(Type.String({ minLength: 1 })),
+  faviconUrl: Type.Optional(Type.Union([Type.String({ minLength: 1 }), Type.Null()])),
+})
+export type SetSiteSettingsInput = Static<typeof SetSiteSettingsInputSchema>
 
 // ---------------------------------------------------------------------------
 // render_snapshot

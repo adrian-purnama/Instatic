@@ -2,6 +2,7 @@ import {
   aiToolError,
   aiToolOk,
   type AiToolOutput,
+  type DeleteCodeAssetInput,
   type InspectCodeRuntimeInput,
   type ListCodeAssetsInput,
   type PatchCodeAssetInput,
@@ -348,6 +349,19 @@ export async function runPatchCodeAsset(input: PatchCodeAssetInput): Promise<AiT
     ...describeCodeAsset(afterStore, file),
     replacements: replacementCount,
   })
+}
+
+export function runDeleteCodeAsset(input: DeleteCodeAssetInput): AiToolOutput {
+  const store = getStoreState()
+  const resolved = resolveCodeAsset(store, input)
+  if (!resolved.ok) return aiToolError(resolved.error)
+
+  const { id, path, type } = resolved.file
+  store.deleteFile(id)
+  if (getStoreState().site?.files.some((file) => file.id === id)) {
+    return aiToolError(`Code asset ${path} was not deleted. Try again in a moment.`)
+  }
+  return aiToolOk({ deleted: { fileId: id, path, type } })
 }
 
 export function runInspectCodeRuntime(input: InspectCodeRuntimeInput): AiToolOutput {

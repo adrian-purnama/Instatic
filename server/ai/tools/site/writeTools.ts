@@ -38,6 +38,7 @@ import {
   ReadCodeAssetInputSchema,
   WriteCodeAssetInputSchema,
   PatchCodeAssetInputSchema,
+  DeleteCodeAssetInputSchema,
   InspectCodeRuntimeInputSchema,
   AddPageInputSchema,
   DeletePageInputSchema,
@@ -50,6 +51,8 @@ import {
   SetFontTokensInputSchema,
   SetTypeScaleInputSchema,
   SetSpacingScaleInputSchema,
+  DeleteTokensInputSchema,
+  SetSiteSettingsInputSchema,
   RenderSnapshotInputSchema,
 } from '@core/ai'
 import type { CoreCapability } from '@core/capabilities'
@@ -261,6 +264,16 @@ const patchCodeAssetTool: AiTool = {
   inputSchema: PatchCodeAssetInputSchema,
 }
 
+const deleteCodeAssetTool: AiTool = {
+  name: 'site_delete_code_asset',
+  scope: 'site',
+  execution: 'browser',
+  requiredCapabilities: SITE_STRUCTURE_CAPS,
+  description:
+    'Delete one runtime script or stylesheet file, together with its runtime config. Identify it by `fileId` or `path` (from site_list_code_assets). npm packages the script declared stay in the site dependency manifest. To turn an asset off but keep it, use site_write_code_asset with runtime {enabled:false} instead.',
+  inputSchema: DeleteCodeAssetInputSchema,
+}
+
 const inspectCodeRuntimeTool: AiTool = {
   name: 'site_inspect_code_runtime',
   scope: 'site',
@@ -379,7 +392,7 @@ const setFontTokensTool: AiTool = {
   execution: 'browser',
   requiredCapabilities: SITE_STYLE_CAPS,
   description:
-    'Create or update FONT tokens — named typefaces referenced as `var(--<variable>)`. Pass `googleFamily` (e.g. "Inter") to install a new Google web font (downloads the files, then binds the token to it); `variants` defaults to ["400","700"] and `subsets` to ["latin"]. Pass `familyId` to reference an already-installed family. Pass neither for a fallback-only/system token. Create-or-update is keyed by `variable` (defaults from `name`). Prefer the role variables `font-heading`, `font-body` and `font-mono`: new sites start with them as fallback-only system stacks, so setting a typeface means updating the role token. Prefer exactly one of `googleFamily` or `familyId`; if both are sent, `googleFamily` wins and the stale `familyId` is ignored.',
+    'Create or update FONT tokens — named typefaces referenced as `var(--<variable>)`. Pass `googleFamily` (e.g. "Inter") to install a new Google web font (downloads the files, then binds the token to it); `variants` defaults to ["400","700"] and `subsets` to ["latin"]. Pass `customFamily` plus `files` [{mediaAssetId, variant}] to register a font from files already in the media library (find their ids with content_list_media; media_upload takes images only, so a person uploads font files in Media; one file per variant, e.g. "400" or "700italic"). Pass `familyId` to reference an already-installed family, or `familyId: null` to unbind an existing token so only its fallback stack is used. Pass none of these to leave the binding as it is (a new token is then fallback-only). Create-or-update is keyed by `variable` (defaults from `name`). Prefer the role variables `font-heading`, `font-body` and `font-mono`: new sites start with them as fallback-only system stacks, so setting a typeface means updating the role token. Prefer exactly one of `googleFamily` or `familyId`; if both are sent, `googleFamily` wins and the stale `familyId` is ignored.',
   inputSchema: SetFontTokensInputSchema,
 }
 
@@ -401,6 +414,30 @@ const setSpacingScaleTool: AiTool = {
   description:
     'Configure the SPACING scale — the fluid spacing ramp generating `--space-*` variables (default prefix "space"). Same shape as site_set_type_scale but `min`/`max` carry `size` (px) instead of `fontSize`; `steps` defaults to an 11-step scale and `baseScaleIndex` to 5 ("m"). Creates the group if none exists, else updates it. Only pass `groupId` when you have a real existing group id; use `namingConvention:"space"` for the prefix. Reference gaps/padding as `var(--space-l)` rather than raw px.',
   inputSchema: SetSpacingScaleInputSchema,
+}
+
+const deleteTokensTool: AiTool = {
+  name: 'site_delete_tokens',
+  scope: 'site',
+  execution: 'browser',
+  requiredCapabilities: SITE_STYLE_CAPS,
+  description:
+    'Delete design tokens and installed fonts: `colorSlugs` (color tokens, with their generated shades and utility classes), `fontVariables` (font tokens, e.g. "font-accent"), `fontFamilies` (installed font families by name; the font files of a Google font are removed too, uploaded files stay in the media library). Everything is checked first: one unknown name, or a family that a remaining font token still uses, deletes nothing. `stillReferenced` lists the deleted variables that styles or scripts still use, so you can repair them.',
+  inputSchema: DeleteTokensInputSchema,
+}
+
+// ---------------------------------------------------------------------------
+// Site settings
+// ---------------------------------------------------------------------------
+
+const setSiteSettingsTool: AiTool = {
+  name: 'site_set_settings',
+  scope: 'site',
+  execution: 'browser',
+  requiredCapabilities: SITE_STRUCTURE_CAPS,
+  description:
+    'Set site-wide settings. `language` is the BCP 47 tag of the published pages (`<html lang>`), e.g. "id" or "en-US". `faviconUrl` is the site icon: the `publicPath` of an image in the media library, or an https URL; `null` clears it. Omitted settings stay as they are. Page head settings (title, description, a per-page favicon) belong to site_set_page_seo.',
+  inputSchema: SetSiteSettingsInputSchema,
 }
 
 // ---------------------------------------------------------------------------
@@ -438,6 +475,7 @@ export const siteWriteTools: AiTool[] = [
   readCodeAssetTool,
   writeCodeAssetTool,
   patchCodeAssetTool,
+  deleteCodeAssetTool,
   inspectCodeRuntimeTool,
   addPageTool,
   deletePageTool,
@@ -450,5 +488,7 @@ export const siteWriteTools: AiTool[] = [
   setFontTokensTool,
   setTypeScaleTool,
   setSpacingScaleTool,
+  deleteTokensTool,
+  setSiteSettingsTool,
   renderSnapshotTool,
 ]

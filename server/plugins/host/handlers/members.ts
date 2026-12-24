@@ -19,10 +19,12 @@ import { mailDeliveryMode } from '../../../mail/send'
 import { ensureMember, inviteMember } from '../../../members/admin'
 import { queuePluginMemberSignIn } from '../../../members/pluginSignIn'
 import { memberEmailBlockers } from '../../../members/mail'
+import { resolveMemberPagePaths } from '../../../members/pages'
 import { createAuditEvent } from '../../../repositories/audit'
 import {
   findMemberByEmail,
   findMemberById,
+  getMemberSettings,
   grantMemberTag,
   listDeletedMembersSince,
   revokeMemberTag,
@@ -169,6 +171,21 @@ export async function handleMembersEmailStatus(
 ): Promise<void> {
   const reasons = await memberEmailBlockers(db)
   replyApiOk(msg.pluginId, msg.correlationId, { canEmail: reasons.length === 0, reasons })
+}
+
+/** What a plugin that signs members in must follow: may strangers sign up, and which pages to use. */
+export async function handleMembersSignInSettings(
+  msg: ApiCallFor<'cms.members.signInSettings'>,
+  _entry: HostPluginRecord,
+  db: DbClient,
+): Promise<void> {
+  const settings = await getMemberSettings(db)
+  const pages = await resolveMemberPagePaths(db, settings.pages)
+  replyApiOk(msg.pluginId, msg.correlationId, {
+    signupMode: settings.signupMode,
+    signInPage: pages.login ?? null,
+    afterSignInPage: pages.afterLogin ?? null,
+  })
 }
 
 export async function handleMembersInvite(

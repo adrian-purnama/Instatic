@@ -48,7 +48,8 @@ export interface SerializedUploadedFile {
  * JSON-serializable return; if the plugin returned the raw-response escape
  * hatch (`{ __response: true, status, headers, body }`) the VM bootstrap
  * pre-encodes the body (string → utf8, ArrayBuffer/TypedArray → base64)
- * and the worker forwards it as `kind: 'response'`.
+ * and the worker forwards it as `kind: 'response'`. `signInMemberId` is the
+ * member the plugin asks the host to sign in with this answer.
  */
 export type SerializedResponse =
   | { kind: 'json'; value: unknown }
@@ -58,6 +59,7 @@ export type SerializedResponse =
       headers: Record<string, string>
       body: string
       bodyEncoding: BodyEncoding
+      signInMemberId?: string
     }
 
 export interface SerializedUser {

@@ -158,7 +158,10 @@ function getDummyHash(): Promise<string> {
   return dummyHash
 }
 
-async function startSession(ctx: MemberActionContext, member: MemberRecord): Promise<MemberOutcome> {
+/** Enough to start a session: the database, and where the visitor is. */
+type SessionContext = MemberEventContext & Pick<MemberActionContext, 'db'>
+
+async function startSession(ctx: SessionContext, member: MemberRecord): Promise<MemberOutcome> {
   const session = await createMemberSession(ctx.db, member.id, ctx)
   await markMemberLoggedIn(ctx.db, member.id)
   emitMemberHook('member.signedIn', { memberId: member.id, email: member.email })
@@ -451,6 +454,27 @@ export async function confirmSignInLink(
   if (consumed.payload.email && consumed.payload.email !== member.email) return fail('invalid_token')
   await markMemberVerified(ctx.db, member.id)
   await recordMemberEvent(ctx.db, member.id, 'login', ctx, { via: 'link' })
+  return startSession(ctx, member)
+}
+
+/**
+ * Sign in a member a plugin vouches for (it holds `members.signin`): the
+ * plugin checked, with an outside service, that the visitor owns the member's
+ * address, so this confirms it. An address nobody had confirmed may be a
+ * stranger's unfinished sign-up, so its outstanding links are withdrawn first.
+ */
+export async function signInForPlugin(
+  ctx: SessionContext,
+  input: { memberId: string; pluginId: string },
+): Promise<MemberOutcome> {
+  const member = await findMemberById(ctx.db, input.memberId)
+  if (!member || member.status !== 'active') return fail('invalid_credentials')
+  if (member.emailVerifiedAt === null) {
+    await withdrawMemberTokens(ctx.db, member.id)
+    await markMemberVerified(ctx.db, member.id)
+    await recordMemberEvent(ctx.db, member.id, 'verified', ctx)
+  }
+  await recordMemberEvent(ctx.db, member.id, 'login', ctx, { via: 'plugin', plugin: input.pluginId })
   return startSession(ctx, member)
 }
 

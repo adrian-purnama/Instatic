@@ -72,6 +72,12 @@ export interface HostPluginRecord {
   manifest: PluginManifest
   /** Absolute, host-validated root for files shipped in this plugin package. */
   assetRootPath: string
+  /**
+   * Ids of the tables the owner lets the plugin read, for the manifest's
+   * `@owner-granted` marker. Read from `plugin_table_grants` on every load and
+   * replaced when the owner changes them.
+   */
+  grantedTableIds: ReadonlySet<string>
   routes: Map<string, HostRouteEntry>
   hookListeners: HostHookListenerEntry[]
   hookFilters: HostHookFilterEntry[]
