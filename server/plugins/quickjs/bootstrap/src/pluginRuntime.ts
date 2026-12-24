@@ -134,6 +134,14 @@ function __encodeResponseBody(body: unknown): { body: string; bodyEncoding: 'utf
   )
 }
 
+/** The member a raw response asks the host to sign in: `signIn: { memberId }`. */
+function __signInMemberId(signIn: unknown): string | undefined {
+  if (signIn === null || signIn === undefined) return undefined
+  const memberId = typeof signIn === 'object' ? (signIn as { memberId?: unknown }).memberId : undefined
+  if (typeof memberId !== 'string' || !memberId) throw new TypeError('Route signIn must be { memberId }')
+  return memberId
+}
+
 globalThis.__runRoute = async function runRoute(routeKey, ctxJson) {
   const handler = globalThis.__plugin_handlers.routes[routeKey]
   if (!handler) throw new Error('Route handler not registered: ' + routeKey)
@@ -198,7 +206,7 @@ globalThis.__runRoute = async function runRoute(routeKey, ctxJson) {
     result && typeof result === 'object' &&
     (result as { __response?: unknown }).__response === true
   ) {
-    const r = result as { status?: unknown; headers?: unknown; body?: unknown }
+    const r = result as { status?: unknown; headers?: unknown; body?: unknown; signIn?: unknown }
     const encoded = __encodeResponseBody(r.body)
     return toJson({
       __response: true,
@@ -206,6 +214,7 @@ globalThis.__runRoute = async function runRoute(routeKey, ctxJson) {
       headers: r.headers && typeof r.headers === 'object' ? r.headers : {},
       body: encoded.body,
       bodyEncoding: encoded.bodyEncoding,
+      signInMemberId: __signInMemberId(r.signIn),
     })
   }
   return toJson(result, { ok: true })

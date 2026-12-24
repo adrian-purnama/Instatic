@@ -141,6 +141,13 @@ export interface ServerPluginMember {
  * ArrayBuffer / TypedArray / DataView (sent byte-exactly — serve images,
  * zips, PDFs directly). Any other body type throws a TypeError.
  *
+ * With `members.signin`, a raw response on the public mount may also carry
+ * `signIn: { memberId }` (experimental): the host signs that member in on the
+ * visitor's browser and sends the response with the session cookie, which the
+ * plugin never sees. Only answer so when the visitor has proven to own the
+ * member's address; the host marks it confirmed. A member who is suspended or
+ * gone gets a 403 instead of the response.
+ *
  * Returning `undefined` is equivalent to returning `{ ok: true }` (status 200,
  * JSON body).
  */

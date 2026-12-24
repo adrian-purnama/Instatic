@@ -134,8 +134,8 @@ The lists below are generated from the registry by `bun run sdk:surface`.
 
 | Part | Entries |
 |---|---|
-| Permissions | `cms.content.tables.manage`, `editor.toolbar`, `editor.panels`, `editor.store.read`, `editor.store.write`, `visualComponents.register`, `media.import`, `media.storage.adapter`, `media.url.transform`, `media.variant.delegate`, `unstable.internals` |
-| Server `api` | `api.cms.content.tables.create`, `api.cms.content.tree`, `api.cms.content.getPublishedSnapshot`, `api.cms.content.republishAll`, `api.cms.media.upsert`, `api.cms.media.registerStorageAdapter`, `api.cms.media.registerUrlTransformer`, `api.cms.media.registerVariantDelegate` |
+| Permissions | `members.signin`, `cms.content.tables.manage`, `editor.toolbar`, `editor.panels`, `editor.store.read`, `editor.store.write`, `visualComponents.register`, `media.import`, `media.storage.adapter`, `media.url.transform`, `media.variant.delegate`, `unstable.internals` |
+| Server `api` | `api.cms.members.signInSettings`, `api.cms.content.tables.create`, `api.cms.content.tree`, `api.cms.content.getPublishedSnapshot`, `api.cms.content.republishAll`, `api.cms.media.upsert`, `api.cms.media.registerStorageAdapter`, `api.cms.media.registerUrlTransformer`, `api.cms.media.registerVariantDelegate` |
 | Editor `api` | `api.editor.fragments.canvasDropAt`, `api.editor.fragments.watchPreviewStyles`, `api.editor.toolbar.addButton`, `api.editor.panels.register`, `api.editor.store.read`, `api.editor.store.transaction`, `api.cms.storage.collection` |
 | Filters (`api.cms.hooks.filter`) | `content.entry.cells` |
 | `plugin.json` fields | `updatePublicKey`, `pack` |
@@ -768,7 +768,7 @@ Route handlers never receive Instatic's own cookies. The host removes every `ins
 
 Custom responses (status, headers, non-JSON bodies) use the raw-response escape hatch: return `{ __response: true, status, headers, body }` instead of a plain object. `body` accepts a string (sent as UTF-8 text) or an `ArrayBuffer` / TypedArray / `DataView` (sent byte-exactly — serve images, zips, PDFs directly); anything else throws a `TypeError`.
 
-### Site members — requires `members.read` / `members.write` / `members.tags`
+### Site members — requires `members.read` / `members.write` / `members.tags` / `members.signin`
 
 Site members are the people with an account on the published site (see [members](members.md)). They are not admin users: `ctx.user` is an admin, `ctx.member` is a member.
 
@@ -842,6 +842,19 @@ await api.cms.members.tags.revoke(member.id, 'pro')            // only this plug
   - **Every declaring plugin is listed.** Each installed plugin that declares it and was granted `members.read` gets an entry under `plugins`: `{ plugin, name, included: true, title, data }`, or `{ plugin, name, included: false, reason: 'Could not be included: …' }` when the plugin is not running (disabled, crashed, still loading), is running but did not register its provider, threw, was late, or returned something other than `{ title?, data? }`. One plugin never fails the whole export.
   - **Bounded.** Running plugins are asked at the same time, each in its own worker, under one 20-second deadline for the whole export; a late one is listed as timed out. `data` (null when omitted) may be at most 1 MiB as JSON and 64 levels deep, checked by walking it, before anything serialises it. Exports of one member run one at a time (a second request while one runs shares its result). The member may download their own data 3 times an hour; an administrator 30 times an hour. A request the browser marks as coming from another site (`Sec-Fetch-Site`) is refused, so a link elsewhere cannot start one.
   - The provider runs through the VM's filter dispatcher under its own id; it is never hooked to a filter name.
+
+**Signing a member in** (`members.signin`, experimental) is for a plugin that proved who the visitor is in another way, such as Google sign-in. It answers a public or member route with the member to sign in:
+
+```js
+const { signupMode, signInPage, afterSignInPage } = await api.cms.members.signInSettings()
+return { __response: true, status: 303, headers: { location: '/account' }, signIn: { memberId: member.id } }
+```
+
+- **The plugin names the member, the host does the rest.** `signInMember` in `server/plugins/publicRoutes.ts` checks the permission, starts the session and adds the cookie to the plugin's own response, which becomes `private, no-store`. The plugin never sees the session.
+- **It vouches for the address.** `signInForPlugin` (`server/members/service.ts`) marks the member's address confirmed. If nobody had confirmed it, outstanding links are withdrawn first, since they may belong to a stranger's unfinished sign-up. So answer this only when the visitor has proven that the member's address is theirs. The sign-in is recorded in the member's activity as `login` with `via: plugin` and the plugin's id.
+- **Refusals.** A suspended, deleted or unknown member gets a 403 and no session. Without the permission, and on the admin mount or a call from an app, the answer is a 500 and the reason is in the server log.
+- **`signInSettings()`** gives the owner's sign-up mode and the live addresses of the sign-in page and the page after it (null when not set or not published). The host does not apply the sign-up mode to `ensure`: a plugin that lets strangers in must create an account only when it is `open`.
+- **The rest is the plugin's job:** a `state` tied to the browser, so nobody can be signed in to someone else's account by following a link, and remembering outside accounts by their own id, not by email address.
 
 **When a member is deleted** (by themselves or by an admin), every loaded plugin listening to `member.deleted` hears `{ memberId }`. On it, a plugin erases or anonymises what it keeps about that member, except what it must keep by law (invoices, say), which its own docs must name along with how long it is kept. A plugin that is disabled, not yet installed, or being reloaded at that moment does not hear it, and the event is not sent again. For those, `api.cms.members.deletedSince(cursor, { limit })` (`members.read`) returns `{ ids, nextCursor }`: the ids of members deleted after the cursor, oldest first, ordered by (`members.deleted_at`, id) so deletions in the same instant still page in order (`listDeletedMembersSince` in `server/members/repository.ts`). Start with `null`, store `nextCursor` (it stays put when nothing new was deleted), and catch up on activation or from a schedule. The cursor is opaque.
 
@@ -1579,6 +1592,7 @@ Risk levels:
 | `members.read`              | Server               | High      | See the signed-in member on its routes and per-visitor loop sources, register member routes, look members up, hear member events |
 | `members.write`             | Server               | High      | Create site members (by invitation, or directly with no email) and check whether the site can email them |
 | `members.tags`              | Server               | Dangerous | Grant and withdraw member access tags (what a member may open)           |
+| `members.signin`            | Server               | Dangerous | Sign a visitor in to any active member's account without a password (experimental) |
 | `visitors.ip`               | Server               | High      | Receive callers' IP addresses on its routes (`ctx.ip`, `ctx.ipKey`); without it both are null |
 | `mail.send`                 | Server               | High      | Send the plugin's own email templates to site members                    |
 | `mail.send.external`        | Server               | Dangerous | Send the plugin's own email templates to any address                     |

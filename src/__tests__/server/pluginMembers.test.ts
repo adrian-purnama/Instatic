@@ -24,7 +24,7 @@ import { DEFAULT_MEMBER_SETTINGS } from '@core/members'
 import { deleteMemberAsAdmin, ensureMember, setMemberSuspended } from '../../../server/members/admin'
 import { confirmSignInLink } from '../../../server/members/service'
 import { issueMemberToken } from '../../../server/members/tokens'
-import { createMember, findMemberByEmail, grantMemberTag, listActiveMemberTags, saveMemberSettings } from '../../../server/members/repository'
+import { createMember, findMemberByEmail, findMemberById, grantMemberTag, listActiveMemberTags, saveMemberSettings } from '../../../server/members/repository'
 import { createMemberSession } from '../../../server/members/sessions'
 import { handleServerRequest } from '../../../server/router'
 import { createCapabilityTestHarness, type CapabilityTestHarness } from '../helpers/capabilityHarness'
@@ -576,6 +576,102 @@ describe('site members for plugins', () => {
       expect((await call({ action: 'invite', email: 'new@example.com' })).error).toContain('members.write')
       expect((await call({ action: 'emailStatus' })).error).toContain('members.write')
       expect(await listActiveMemberTags(h.db, ada.id)).toEqual([])
+    })
+  })
+
+  describe('signing a member in', () => {
+    const SIGN_IN = ['cms.routes', 'cms.routes.public', 'members.signin']
+    const SIGN_IN_SOURCE = `
+      export function activate(api) {
+        const answer = (ctx) => ({
+          __response: true, status: 303, body: '',
+          headers: { location: '/account', 'cache-control': 'public, max-age=60' },
+          signIn: { memberId: new URL(ctx.req.url).searchParams.get('id') },
+        })
+        api.cms.routes.public.get('/enter', answer)
+        api.cms.routes.public.get('/broken', () => ({ __response: true, status: 303, headers: {}, body: '', signIn: 'member' }))
+        api.cms.routes.public.get('/settings', async () => {
+          try { return await api.cms.members.signInSettings() } catch (err) { return { error: err.message } }
+        })
+      }
+    `
+    const enter = (id: string) => visit(`${MOUNT}/enter?id=${id}`)
+    const sessionsOf = async (id: string) =>
+      (await h.db`select id_hash from member_sessions where member_id = ${id}`).rows.length
+
+    it('sends the plugin\'s answer with a session that works, and says who did it', async () => {
+      expect((await install(SIGN_IN, SIGN_IN_SOURCE)).status).toBe(201)
+      const ada = await createMember(h.db, { email: 'ada@example.com', passwordHash: null, profile: {}, verified: true })
+      const res = await enter(ada!.id)
+      expect(res.status).toBe(303)
+      expect(res.headers.get('location')).toBe('/account')
+      expect(res.headers.get('cache-control')).toBe('private, no-store')
+      const cookie = res.headers.getSetCookie().at(-1)!
+      expect(cookie).toMatch(/^instatic_member=.+HttpOnly/)
+      const me = await visit('/_instatic/members/me', { cookie: cookie.split(';')[0] })
+      expect(((await me.json()) as { member: { email: string } }).member.email).toBe('ada@example.com')
+      const events = await h.db<{ metadata_json: unknown }>`select metadata_json from member_events where member_id = ${ada!.id} and kind = 'login'`
+      expect(JSON.stringify(events.rows)).toContain(PLUGIN_ID)
+    })
+
+    it('confirms an unconfirmed address and withdraws the links of an unfinished sign-up', async () => {
+      expect((await install(SIGN_IN, SIGN_IN_SOURCE)).status).toBe(201)
+      const ada = await createMember(h.db, { email: 'ada@example.com', passwordHash: null, profile: {}, verified: false })
+      await issueMemberToken(h.db, ada!.id, 'verify', { passwordHash: 'a stranger\'s' })
+      expect((await enter(ada!.id)).status).toBe(303)
+      expect((await findMemberById(h.db, ada!.id))!.emailVerifiedAt).not.toBeNull()
+      expect((await h.db`select id_hash from member_tokens where member_id = ${ada!.id} and used_at is null`).rows).toHaveLength(0)
+    })
+
+    it('leaves the links of a confirmed member alone', async () => {
+      expect((await install(SIGN_IN, SIGN_IN_SOURCE)).status).toBe(201)
+      const ada = await createMember(h.db, { email: 'ada@example.com', passwordHash: null, profile: {}, verified: true })
+      await issueMemberToken(h.db, ada!.id, 'reset')
+      expect((await enter(ada!.id)).status).toBe(303)
+      expect((await h.db`select id_hash from member_tokens where member_id = ${ada!.id} and used_at is null`).rows).toHaveLength(1)
+    })
+
+    it('keeps out suspended, deleted and unknown members', async () => {
+      expect((await install(SIGN_IN, SIGN_IN_SOURCE)).status).toBe(201)
+      const suspended = await member('suspended@example.com')
+      await setMemberSuspended(h.db, suspended.id, true)
+      const deleted = await member('deleted@example.com')
+      await deleteMemberAsAdmin(h.db, deleted.id)
+      for (const id of [suspended.id, deleted.id, 'nobody']) {
+        const res = await enter(id)
+        expect(res.status).toBe(403)
+        expect(res.headers.getSetCookie()).toEqual([])
+      }
+    })
+
+    it('needs its own permission, whatever else the plugin may do with members', async () => {
+      expect((await install([...ALL, 'mail.send'], SIGN_IN_SOURCE)).status).toBe(201)
+      const ada = await member('ada@example.com')
+      const res = await enter(ada.id)
+      expect(res.status).toBe(500)
+      expect(res.headers.getSetCookie()).toEqual([])
+      expect(await sessionsOf(ada.id)).toBe(1)
+      expect(await (await visit(`${MOUNT}/settings`)).json()).toEqual({ error: expect.stringContaining('members.signin') })
+    })
+
+    it('does nothing on the admin mount, and refuses a malformed answer', async () => {
+      expect((await install(SIGN_IN, SIGN_IN_SOURCE)).status).toBe(201)
+      const ada = await member('ada@example.com')
+      const admin = await visit(`/admin/api/cms/plugins/${PLUGIN_ID}/runtime/enter?id=${ada.id}`, { cookie: owner })
+      expect(admin.status).toBe(500)
+      expect(admin.headers.getSetCookie()).toEqual([])
+      expect((await visit(`${MOUNT}/broken`)).status).toBe(500)
+      expect(await sessionsOf(ada.id)).toBe(1)
+    })
+
+    it('tells the plugin the sign-up mode and the live sign-in pages', async () => {
+      expect((await install(SIGN_IN, SIGN_IN_SOURCE)).status).toBe(201)
+      expect(await (await visit(`${MOUNT}/settings`)).json()).toEqual({ signupMode: 'closed', signInPage: null, afterSignInPage: null })
+      await saveMemberSettings(h.db, {
+        ...DEFAULT_MEMBER_SETTINGS, signupMode: 'open',
+        pages: await publishMemberPages(h.db, { login: '/sign-in', afterLogin: '/account' }),
+      })
+      expect(await (await visit(`${MOUNT}/settings`)).json()).toEqual({ signupMode: 'open', signInPage: '/sign-in', afterSignInPage: '/account' })
     })
   })
 

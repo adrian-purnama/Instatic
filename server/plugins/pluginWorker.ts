@@ -319,6 +319,7 @@ function serializeRouteResult(value: unknown): SerializedResponse {
       headers?: Record<string, string>
       body?: string
       bodyEncoding?: string
+      signInMemberId?: unknown
     }
     return {
       kind: 'response',
@@ -326,6 +327,7 @@ function serializeRouteResult(value: unknown): SerializedResponse {
       headers: r.headers ?? {},
       body: typeof r.body === 'string' ? r.body : '',
       bodyEncoding: r.bodyEncoding === 'base64' ? 'base64' : 'utf8',
+      ...(typeof r.signInMemberId === 'string' ? { signInMemberId: r.signInMemberId } : {}),
     }
   }
   return { kind: 'json', value: value === undefined ? { ok: true } : value }

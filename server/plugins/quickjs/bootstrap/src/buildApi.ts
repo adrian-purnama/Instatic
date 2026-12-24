@@ -543,6 +543,19 @@ globalThis.__buildApi = function buildApi() {
           assertTargetPermission('cms.members.emailStatus')
           return call('cms.members.emailStatus', [])
         },
+        // api.cms.members.signInSettings() → { signupMode, signInPage, afterSignInPage }
+        signInSettings: function () {
+          assertTargetPermission('cms.members.signInSettings')
+          // "No such page" is null, not a missing value.
+          return call('cms.members.signInSettings', []).then(function (value: unknown) {
+            const settings = value as { signupMode: string; signInPage?: string; afterSignInPage?: string }
+            return {
+              signupMode: settings.signupMode,
+              signInPage: settings.signInPage ?? null,
+              afterSignInPage: settings.afterSignInPage ?? null,
+            }
+          })
+        },
         // api.cms.members.exportProvider(async (memberId) => ({ title, data }))
         // The plugin's section of a member's data export. One per plugin; it
         // runs through the filter dispatcher, never hooked to a filter name.

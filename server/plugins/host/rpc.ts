@@ -207,6 +207,11 @@ export async function runRouteInWorker(args: {
   user: SerializedUser | null
   member: SerializedMember | null
   app: SerializedApp | null
+  /**
+   * Signs in the member the plugin's answer names (`signIn: { memberId }`).
+   * Only the public mount can: anywhere else such an answer is refused.
+   */
+  signIn?: (memberId: string, response: Response) => Promise<Response>
 }): Promise<Response> {
   const entry = hostPlugins.get(args.pluginId)
   const routeKey = `${args.method.toUpperCase()}:${normalizeRoutePath(args.path)}`
@@ -256,7 +261,12 @@ export async function runRouteInWorker(args: {
     // The outcome is unknown (the handler may still finish).
     return Response.json({ error: result.error ?? 'Plugin route failed' }, { status: result.timedOut ? 504 : 500 })
   }
-  return materializeRouteResponse(result.response)
+  const response = materializeRouteResponse(result.response)
+  const memberId = result.response.kind === 'response' ? result.response.signInMemberId : undefined
+  if (memberId === undefined) return response
+  if (args.signIn) return args.signIn(memberId, response)
+  console.error(`[plugin:${args.pluginId}] route "${routeKey}" cannot sign a member in from here`)
+  return Response.json({ error: 'Plugin route failed' }, { status: 500 })
 }
 
 function getRegisteredRoute(

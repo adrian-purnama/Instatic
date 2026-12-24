@@ -207,6 +207,7 @@ describe('plugin sandbox invariants', () => {
       'cms.members.get',
       'cms.members.invite',
       'cms.members.sendSignInLink',
+      'cms.members.signInSettings',
       'cms.members.tags.grant',
       'cms.members.tags.revoke',
       'cms.rateLimit.take',

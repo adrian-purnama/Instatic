@@ -25,6 +25,16 @@ export type PluginMemberEmailBlocker =
   /** No published sign-in-link page or password-reset page is chosen. */
   | 'sign_in_page_missing'
 
+/** @experimental May change in any minor release. */
+export interface PluginMemberSignInSettings {
+  /** `open`: anyone may sign up. `invite` and `closed`: only people who already have an account get in. */
+  signupMode: 'open' | 'invite' | 'closed'
+  /** Path of the page with the sign-in form. */
+  signInPage: string | null
+  /** Path a member goes to after signing in, when nothing else says where. */
+  afterSignInPage: string | null
+}
+
 /** A plugin's section of a member's data export. */
 export interface PluginMemberExportSection {
   /** Heading for the section; the plugin's name when omitted. */
@@ -76,6 +86,14 @@ export interface ServerPluginMembersApi {
    * For a setup check. Requires `members.write`.
    */
   emailStatus: () => Promise<{ canEmail: boolean; reasons: PluginMemberEmailBlocker[] }>
+  /**
+   * The owner's choices a plugin that signs members in must follow: whether
+   * strangers may sign up, and the site's own sign-in pages (null when none is
+   * chosen or published). Requires `members.signin`.
+   *
+   * @experimental May change in any minor release.
+   */
+  signInSettings: () => Promise<PluginMemberSignInSettings>
   /**
    * Ids of members deleted since `cursor` (null for the start), oldest
    * deletion first, up to `limit` (default 100, at most 1000). Keep

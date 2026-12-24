@@ -24,6 +24,10 @@ export const PLUGIN_PERMISSION_VALUES = [
   'members.read',
   'members.write',
   'members.tags',
+  // Signing a site member in without their password: the plugin names the
+  // member, the host makes the session. Whoever holds this can open any
+  // member's account.
+  'members.signin',
   // Visitors' IP addresses (personal data) on the plugin's routes: without
   // it `ctx.ip` and `ctx.ipKey` are null.
   'visitors.ip',
