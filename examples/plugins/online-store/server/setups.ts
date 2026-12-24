@@ -1,4 +1,5 @@
-/** What a buyer gets for each product: links to open and texts to read, in the owner's order. */
+/** What the owner set for each product: what buyers open (links and texts, in the owner's order) and the parts it is sold with. */
+import { NO_PARTS, type Parts } from '../shared/parts'
 import type { Collection } from './records'
 import { listAll, parseJson, putByKey } from './records'
 
@@ -8,6 +9,13 @@ export interface DeliveryItem {
   /** The address, or the text. */
   value: string
 }
+
+export interface Setup {
+  items: DeliveryItem[]
+  parts: Parts
+}
+/** Whether buying it leads to anything: something to open, or something the owner does. */
+export const isReady = ({ items, parts }: Setup) => items.length > 0 || parts.task !== null
 
 const MAX_ITEMS = 50
 const MAX_LABEL = 200
@@ -31,19 +39,25 @@ export function readItems(input: unknown): { items: DeliveryItem[] } | { problem
   return { items }
 }
 
-export type DeliveryStore = ReturnType<typeof createDeliveryStore>
+export type SetupStore = ReturnType<typeof createSetupStore>
 
-export function createDeliveryStore(collection: Collection) {
+export function createSetupStore(collection: Collection) {
+  const read = (data: Record<string, unknown> | undefined): Setup => ({
+    items: parseJson<DeliveryItem[]>(data?.items, []),
+    // `again` is a field of its own since version 1.1, before there were parts.
+    parts: { ...NO_PARTS, ...parseJson<Partial<Parts>>(data?.parts, {}), again: data?.again === true },
+  })
   return {
-    /** Items per product id, for the products asked for. A product without items is not ready to be sold. */
-    async of(productIds: string[]): Promise<Map<string, DeliveryItem[]>> {
+    /** Per product id, for the products asked for. */
+    async of(productIds: string[]): Promise<Map<string, Setup>> {
       const ids = [...new Set(productIds)]
       const found = await Promise.all(ids.map((id) => collection.getByKey(id)))
-      return new Map(ids.map((id, index) => [id, parseJson<DeliveryItem[]>(found[index]?.data.items, [])]))
+      return new Map(ids.map((id, index) => [id, read(found[index]?.data)]))
     },
-    async all(): Promise<Map<string, DeliveryItem[]>> {
-      return new Map((await listAll(collection)).map(({ data }) => [String(data.productId), parseJson<DeliveryItem[]>(data.items, [])]))
+    async all(): Promise<Map<string, Setup>> {
+      return new Map((await listAll(collection)).map(({ data }) => [String(data.productId), read(data)]))
     },
-    save: (productId: string, items: DeliveryItem[]) => putByKey(collection, { productId, type: 'online', items: JSON.stringify(items) }),
+    save: (productId: string, { items, parts }: Setup) =>
+      putByKey(collection, { productId, type: 'online', items: JSON.stringify(items), parts: JSON.stringify(parts), again: parts.again }),
   }
 }

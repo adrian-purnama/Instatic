@@ -168,12 +168,13 @@ export function invoicePdf(invoice: Invoice, options: { logo?: Logo | null; refu
 
   itemHeads()
   for (const item of invoice.lines) {
-    const parts = wrap(item.title, 10.5, RIGHT - LEFT - 120)
+    const pieces = item.quantity ?? 1
+    const parts = [...wrap(item.title, 10.5, RIGHT - LEFT - 120), ...(pieces > 1 ? [`${pieces} x ${rupiah(item.price)}`] : [])]
     if (y - parts.length * 14 < BOTTOM) {
       startPage()
       itemHeads()
     }
-    write(rupiah(item.price), RIGHT, y, 10.5, { right: true })
+    write(rupiah(item.price * pieces), RIGHT, y, 10.5, { right: true })
     for (const part of parts) {
       write(part, LEFT, y, 10.5)
       y -= 14

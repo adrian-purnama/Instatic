@@ -1,4 +1,6 @@
 /** Everything the owner sets in the plugin's own screen. Payment keys are not here: they are encrypted plugin settings. */
+import { cleanText as clean } from './clean'
+import { listsProblem, readFees, readQuestions, readTags, type Fee, type Question, type Tag } from './parts'
 import { DEFAULT_TEXTS, type Language, type TextKey } from './texts'
 
 export interface StoreConfig {
@@ -27,6 +29,10 @@ export interface StoreConfig {
   nameField: string
   /** The owner's own wording; a missing key keeps the default. */
   texts: Partial<Record<TextKey, string>>
+  /** Made once, picked per product. */
+  questions: Question[]
+  tags: Tag[]
+  fees: Fee[]
 }
 
 export const DEFAULT_CONFIG: StoreConfig = {
@@ -40,6 +46,9 @@ export const DEFAULT_CONFIG: StoreConfig = {
   testBuyers: [],
   nameField: 'name',
   texts: {},
+  questions: [],
+  tags: [],
+  fees: [],
 }
 
 const LIMITS = { line: 200, block: 1000 }
@@ -49,9 +58,6 @@ export const PAGE_PATH = /^\/(?![/\\])[^\s?#\\]*$/
 
 type Json = Record<string, unknown>
 const objectOf = (value: unknown): Json => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {})
-// Text the database, the PDF or a header could not hold is dropped here, once.
-// eslint-disable-next-line no-control-regex
-const clean = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max) : '')
 
 /** Reads a stored or submitted configuration: unknown keys are dropped, missing ones get their default. */
 export function readConfig(input: unknown): StoreConfig {
@@ -83,6 +89,9 @@ export function readConfig(input: unknown): StoreConfig {
     texts: Object.fromEntries(
       (Object.keys(DEFAULT_TEXTS) as TextKey[]).map((key) => [key, clean(texts[key], LIMITS.block)] as const).filter(([, text]) => text),
     ),
+    questions: readQuestions(from.questions),
+    tags: readTags(from.tags),
+    fees: readFees(from.fees),
   }
 }
 
@@ -99,5 +108,5 @@ export function configProblem(config: StoreConfig): string | null {
   if (config.noticeAddress && !EMAIL.test(config.noticeAddress)) return 'The address for new sales is not an email address.'
   const wrong = config.testBuyers.find((email) => !EMAIL.test(email))
   if (wrong) return `"${wrong}" is not an email address.`
-  return null
+  return listsProblem(config)
 }

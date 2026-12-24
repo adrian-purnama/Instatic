@@ -14,7 +14,7 @@ const adminLink = { name: 'adminLink', label: 'Link to the admin', sample: 'http
 export default definePlugin({
   id: 'oursolution.store',
   name: 'OurSolution Online Store',
-  version: '1.0.0',
+  version: '1.2.0',
   description: 'Sell what is in one of your tables. Buyers pay through your own Midtrans account and get their purchase and invoice online. Rupiah only.',
   icon: 'icon.svg',
   permissions: [
@@ -38,6 +38,8 @@ export default definePlugin({
   memberDataExport: true,
   frontend: {
     assets: [{ kind: 'script', src: 'frontend/store.js', placement: 'head-end', strategy: 'defer' }],
+    // Midtrans' payment window: its script, and the frame that script opens.
+    origins: { scripts: ['app.midtrans.com', 'app.sandbox.midtrans.com'], frames: ['app.midtrans.com', 'app.sandbox.midtrans.com'] },
   },
   settings: [
     {
@@ -52,6 +54,10 @@ export default definePlugin({
     {
       id: 'signatureKey', label: 'Midtrans Signature Secret Key', type: 'password', secret: true,
       description: 'In the same place. Leave it empty when Midtrans does not show one: it is then the same as the Server Key.',
+    },
+    {
+      id: 'clientKey', label: 'Midtrans Client Key', type: 'text',
+      description: 'In the same place. With it, buyers pay in a window on your own page. Without it, they go to the Midtrans page and back. Visitors can see this key, so never enter the Server Key here.',
     },
   ],
   mail: {
@@ -80,6 +86,18 @@ export default definePlugin({
         subject: 'New sale: {total}',
         body: 'Order **{order}** is paid: {total}.\n\nInvoice: {invoice}\n\n[Open the admin]({adminLink})',
       },
+      {
+        key: 'order-news-id', label: 'News about an order (Indonesian)', description: 'To the buyer, when you mark an order as done and choose to email them.',
+        variables: [facts[0]!, buyerLinks[0]!],
+        subject: 'Kabar pesanan {order}',
+        body: 'Ada kabar baru tentang pesanan **{order}**.\n\n[Lihat pesananmu]({orderLink})',
+      },
+      {
+        key: 'order-news-en', label: 'News about an order (English)', description: 'To the buyer, when you mark an order as done and choose to email them.',
+        variables: [facts[0]!, buyerLinks[0]!],
+        subject: 'News about order {order}',
+        body: 'There is news about order **{order}**.\n\n[See your order]({orderLink})',
+      },
     ],
   },
   resources: [
@@ -92,11 +110,23 @@ export default definePlugin({
       fields: [{ id: 'key', label: 'Key', type: 'text', required: true }, { id: 'picture', label: 'Picture (JPEG)', type: 'longtext' }],
     },
     {
-      id: 'delivery', title: 'What buyers get', uniqueField: 'productId',
+      id: 'delivery', title: 'Products', uniqueField: 'productId',
       fields: [
         { id: 'productId', label: 'Product', type: 'text', required: true },
         { id: 'type', label: 'Kind of delivery', type: 'text' },
         { id: 'items', label: 'Items (JSON)', type: 'longtext' },
+        { id: 'again', label: 'Can be bought again', type: 'boolean' },
+        { id: 'parts', label: 'Parts (JSON)', type: 'longtext' },
+      ],
+    },
+    {
+      id: 'stock', title: 'Stock', uniqueField: 'productId',
+      fields: [
+        { id: 'productId', label: 'Product', type: 'text', required: true },
+        { id: 'on', label: 'Counted', type: 'boolean' },
+        { id: 'count', label: 'Pieces', type: 'number' },
+        { id: 'holds', label: 'Held for orders (JSON)', type: 'longtext' },
+        { id: 'sold', label: 'Last orders taken off (JSON)', type: 'longtext' },
       ],
     },
     {
@@ -113,8 +143,13 @@ export default definePlugin({
         { id: 'paidAt', label: 'Paid', type: 'text' },
         { id: 'invoice', label: 'Invoice', type: 'text' },
         { id: 'lines', label: 'Products (JSON)', type: 'longtext' },
+        { id: 'fees', label: 'Fees (JSON)', type: 'longtext' },
+        { id: 'answers', label: 'Answers (JSON)', type: 'longtext' },
         { id: 'attempts', label: 'Payment pages (JSON)', type: 'longtext' },
         { id: 'notes', label: 'Notes (JSON)', type: 'longtext' },
+        { id: 'stock', label: 'Where the counted pieces are', type: 'text' },
+        { id: 'task', label: 'To do', type: 'text' },
+        { id: 'news', label: 'News for the buyer', type: 'longtext' },
         { id: 'mail', label: 'Emails (JSON)', type: 'longtext' },
         { id: 'unfinished', label: 'Something is still to be done', type: 'boolean' },
       ],

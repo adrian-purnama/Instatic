@@ -7,6 +7,8 @@
  * notice that made us ask.
  */
 
+import type { Answer, Detail, OrderFee } from '../shared/parts'
+
 /** `delivered` is paid and open to the buyer. `attention` took money we cannot match: the owner decides. */
 export type OrderStatus = 'waiting' | 'delivered' | 'expired' | 'cancelled' | 'refunded' | 'attention'
 export type PaymentMode = 'test' | 'live'
@@ -16,8 +18,23 @@ export interface OrderLine {
   productId: string
   slug: string
   title: string
+  /** Of one piece. */
   price: number
+  quantity: number
+  /** Taken from the product's stock. */
+  counted: boolean
+  /** For whoever prepares it: tags that warn, details, and what is to be done. Null: nothing is. */
+  warnings: string[]
+  details: Detail[]
+  task: string | null
+  /** There was something to open with it. A parcel has nothing: it is an order, not a purchase to come back to. */
+  opens: boolean
 }
+
+/** Where the counted pieces of an order are: held for it, taken off for good, or back on the shelf. Empty: none are counted. */
+export type StockState = '' | 'held' | 'sold' | 'free'
+/** What the owner still has to do for a paid order. Empty: nothing. */
+export type TaskState = '' | 'open' | 'done'
 
 /** One Midtrans payment page. Midtrans takes each number once, so a second try is a second attempt. */
 export interface Attempt {
@@ -27,10 +44,12 @@ export interface Attempt {
   /** The page stops taking payments at this moment. */
   expiresAt: string
   url: string
+  /** Opens the same page in a window on the shop's own site. Orders from before version 1.1 have none. */
+  token?: string
   method: string
 }
 
-export type OrderNote = 'wrong_amount' | 'paid_twice' | 'bought_twice' | 'partial_refund' | 'chargeback' | 'buyer_deleted' | 'refunded_by_owner'
+export type OrderNote = 'oversold' | 'wrong_amount' | 'paid_twice' | 'bought_twice' | 'partial_refund' | 'chargeback' | 'buyer_deleted' | 'refunded_by_owner'
 
 export interface Order {
   ref: string
@@ -41,12 +60,18 @@ export interface Order {
   buyerName: string
   buyerEmail: string
   lines: OrderLine[]
+  fees: OrderFee[]
+  answers: Answer[]
   total: number
   attempts: Attempt[]
   placedAt: string
   paidAt: string
   invoice: string
   notes: OrderNote[]
+  stock: StockState
+  task: TaskState
+  /** What the owner told the buyer about it, such as a tracking number. */
+  news: string
 }
 
 /** What Midtrans says about one attempt, already read into our own words. */
@@ -139,14 +164,28 @@ export function refundByOwner(order: Order): Order {
   }
 }
 
+/** Where the counted pieces belong now. When it differs from where they are, there is something to do. */
+export function stockGoal({ status, stock }: Pick<Order, 'status' | 'stock'>): StockState {
+  if (stock === '' || stock === 'sold') return stock
+  if (status === 'delivered') return 'sold'
+  return status === 'expired' || status === 'cancelled' || status === 'refunded' ? 'free' : stock
+}
+
+/** What is left to do once an order is paid, and nothing any more once the money went back. */
+export function taskAfter(before: Order, after: Order): TaskState {
+  if (after.status === 'refunded') return after.task === 'open' ? '' : after.task
+  if (after.status !== 'delivered' || before.status === 'delivered') return after.task
+  return after.lines.some((line) => line.task !== null) ? 'open' : ''
+}
+
 /** The page a buyer can still pay on, with some minutes left to do it. */
 export function openAttempt(order: Order, now: string): Attempt | null {
   const soon = new Date(Date.parse(now) + 2 * 60_000).toISOString()
   return order.attempts.find((item) => item.state === 'open' && item.url && item.expiresAt > soon) ?? null
 }
 
-/** Same products at the same prices. */
+/** Same products, as many of each, at the same prices. */
 export function sameLines(a: OrderLine[], b: OrderLine[]): boolean {
-  const key = (lines: OrderLine[]) => lines.map((line) => `${line.productId} ${line.price}`).sort().join('\n')
+  const key = (lines: OrderLine[]) => lines.map((line) => `${line.productId} ${line.price} ${line.quantity} ${line.counted}`).sort().join('\n')
   return key(a) === key(b)
 }

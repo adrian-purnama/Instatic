@@ -14,6 +14,18 @@ export interface MidtransKeys {
   serverKey: string
   /** Signs notices. The same as the Server Key until it is regenerated in Midtrans. */
   signatureKey: string
+  /** Opens the payment window on the shop's own pages. Public. Empty: buyers go to the Midtrans page. */
+  clientKey: string
+}
+
+/**
+ * The Client Key when it is safe to show visitors, else empty. The keys look
+ * alike and stand side by side at Midtrans, and a secret one pasted here would
+ * be printed on every page: only a key that calls itself a client key passes.
+ */
+export function publicClientKey(value: string, mode: PaymentMode, secrets: string[]): string {
+  const ok = /^[\w-]{1,100}$/.test(value) && /client/i.test(value) && !/server/i.test(value) && !secrets.includes(value)
+  return ok && !(mode === 'live' && value.startsWith('SB-')) ? value : ''
 }
 
 const HOSTS: Record<PaymentMode, { page: string; api: string }> = {
@@ -64,7 +76,7 @@ export function parsePaymentId(id: unknown): { ref: string; attempt: number } | 
 }
 
 export interface PageRequest {
-  order: Pick<Order, 'ref' | 'lines' | 'total' | 'buyerName' | 'buyerEmail'>
+  order: Pick<Order, 'ref' | 'lines' | 'fees' | 'total' | 'buyerName' | 'buyerEmail'>
   attempt: number
   expiryMinutes: number
   /** Where Midtrans sends the buyer afterwards. */
@@ -73,8 +85,8 @@ export interface PageRequest {
   noticeUrl: string
 }
 
-/** Opens a payment page and returns its address. */
-export async function openPaymentPage(keys: MidtransKeys, request: PageRequest): Promise<string> {
+/** Opens a payment page. Returns its address, and the token that opens it in a window instead (empty when Midtrans gave none). */
+export async function openPaymentPage(keys: MidtransKeys, request: PageRequest): Promise<{ url: string; token: string }> {
   const { order, expiryMinutes } = request
   const { status, body } = await call(`https://${HOSTS[keys.mode].page}/snap/v1/transactions`, keys.serverKey, {
     method: 'POST',
@@ -82,7 +94,10 @@ export async function openPaymentPage(keys: MidtransKeys, request: PageRequest):
     headers: { 'x-override-notification': request.noticeUrl },
     body: JSON.stringify({
       transaction_details: { order_id: paymentId(order.ref, request.attempt), gross_amount: order.total },
-      item_details: order.lines.map((line) => ({ id: line.productId.slice(0, 50), name: line.title.slice(0, 50), price: line.price, quantity: 1 })),
+      item_details: [
+        ...order.lines.map((line) => ({ id: line.productId.slice(0, 50), name: line.title.slice(0, 50), price: line.price, quantity: line.quantity })),
+        ...order.fees.map((fee, index) => ({ id: `fee-${index + 1}`, name: fee.name, price: fee.amount, quantity: 1 })),
+      ],
       customer_details: { first_name: (order.buyerName || order.buyerEmail).slice(0, 255), email: order.buyerEmail },
       expiry: { unit: 'minutes', duration: expiryMinutes },
       page_expiry: { unit: 'minutes', duration: expiryMinutes },
@@ -94,7 +109,7 @@ export async function openPaymentPage(keys: MidtransKeys, request: PageRequest):
     const reasons = Array.isArray(body.error_messages) ? body.error_messages.join('; ') : ''
     throw new MidtransError(status, `Midtrans refused the payment page (${status}) ${reasons}`.trim().slice(0, 300))
   }
-  return url
+  return { url, token: typeof body.token === 'string' && /^[\w-]{1,200}$/.test(body.token) ? body.token : '' }
 }
 
 /** What Midtrans knows about an attempt. Null: nothing yet, the buyer has not picked a way to pay. */

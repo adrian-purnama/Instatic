@@ -13,6 +13,7 @@ const config = definition.manifest
 
 export const SERVER_KEY = 'throwaway-server-key'
 export const SIGNATURE_KEY = 'throwaway-signature-key'
+export const CLIENT_KEY = 'Mid-client-for-visitors'
 export const SITE = 'https://shop.example'
 
 type Row = Record<string, unknown>
@@ -123,13 +124,13 @@ export async function createStore(tables: FakeTable[]) {
     if (midtrans.down) throw new Error('no answer')
     if (headers.get('authorization') !== `Basic ${btoa(`${settings.serverKey}:`)}`) return Response.json({ status_code: '401' }, { status: 401 })
     if (url.pathname === '/snap/v1/transactions') {
-      const body = JSON.parse(String(init.body)) as { transaction_details: { order_id: string; gross_amount: number }; item_details: { price: number }[] } & Row
+      const body = JSON.parse(String(init.body)) as { transaction_details: { order_id: string; gross_amount: number }; item_details: { price: number; quantity: number }[] } & Row
       const { order_id: id, gross_amount: amount } = body.transaction_details
-      const items = body.item_details.reduce((sum, item) => sum + item.price, 0)
+      const items = body.item_details.reduce((sum, item) => sum + item.price * item.quantity, 0)
       if (items !== amount) return Response.json({ error_messages: ['item sum differs'] }, { status: 400 })
       if (midtrans.pages.some((page) => page.id === id)) return Response.json({ error_messages: ['order_id used'] }, { status: 400 })
       midtrans.pages.push({ id, amount, body, notice: headers.get('x-override-notification') })
-      return Response.json({ token: 't', redirect_url: `https://${url.host}/snap/v4/redirection/${id}` }, { status: 201 })
+      return Response.json({ token: `token-${id}`, redirect_url: `https://${url.host}/snap/v4/redirection/${id}` }, { status: 201 })
     }
     midtrans.asked++
     const id = url.pathname.split('/')[2]!

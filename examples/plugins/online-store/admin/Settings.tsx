@@ -118,7 +118,12 @@ export function Settings({ state, call, refresh }: { state: StoreState; call: Ca
           Buyers pay into your own Midtrans account, in rupiah. Payments are now in <b>{state.mode === 'live' ? 'live mode: real money' : 'test mode: no real money'}</b>.{' '}
           {state.hasKey ? 'A Server Key is saved' : 'No Server Key is saved yet.'}{state.hasKey && (state.hasSignatureKey ? ', and so is a Signature Secret Key.' : '. The Signature Secret Key is taken to be the same.')}
         </p>
-        <p>The mode and the keys are in <a className="link" href="/admin/plugins">Plugins</a>, under OurSolution Online Store, Settings. They are stored encrypted, and this page never sees them.</p>
+        <p>
+          {state.popup
+            ? 'Your Client Key is saved: buyers pay in a window on your own page.'
+            : 'Buyers go to the Midtrans page to pay, and come back afterwards. To let them pay in a window on your own page, enter your Client Key.'}
+        </p>
+        <p>The mode and the keys are in <a className="link" href="/admin/plugins">Plugins</a>, under OurSolution Online Store, Settings. The Server Key and the Signature Secret Key are stored encrypted, and this page never sees them.</p>
         {state.mode === 'test' && (
           <Textarea
             label="Test buyers" rows={2} value={testBuyers} onChange={setTestBuyers} placeholder="you@example.com"

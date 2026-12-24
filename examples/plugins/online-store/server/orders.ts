@@ -1,13 +1,16 @@
 /** Where orders are kept. Fields a list filters or sorts on are columns of their own; the rest travels as JSON. */
 import type { PluginRecord } from '@instatic-cms/plugin-sdk'
-import type { Attempt, Order, OrderLine, OrderNote, OrderStatus, PaymentMode } from './order'
+import type { Answer, OrderFee } from '../shared/parts'
+import { stockGoal, type Attempt, type Order, type OrderLine, type OrderNote, type OrderStatus, type PaymentMode, type StockState, type TaskState } from './order'
 import { changeByKey, listAll, parseJson, type Collection } from './records'
 
-/** What happened to one of the two emails of a sale. `off`: there is nobody to send it to, or the owner turned it off. */
+/** What happened to one of the emails of a sale. `off`: there is nobody to send it to, or the owner turned it off. */
 export type MailState = 'none' | 'due' | 'sent' | 'failed' | 'off'
 export interface MailLog {
   buyer: MailState
   seller: MailState
+  /** To the buyer, when the owner has news about the order. */
+  news: MailState
   tries: number
 }
 
@@ -15,9 +18,16 @@ export interface StoredOrder extends Order {
   mail: MailLog
 }
 
-export const NO_MAIL: MailLog = { buyer: 'none', seller: 'none', tries: 0 }
+export const NO_MAIL: MailLog = { buyer: 'none', seller: 'none', news: 'none', tries: 0 }
+export const isMailDue = ({ buyer, seller, news }: MailLog) => [buyer, seller, news].includes('due')
+
+/** What a line of an order from before version 1.2 does not say. */
+const OLD_LINE = { quantity: 1, counted: false, warnings: [], details: [], task: null, opens: true }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
+
+/** What the hourly round looks for: an email to send again, an invoice that was never numbered, or pieces that are not where they belong. */
+export const isUnfinished = (order: StoredOrder) => isMailDue(order.mail) || (order.status === 'delivered' && !order.invoice) || stockGoal(order) !== order.stock
 
 const codec = {
   read({ data }: PluginRecord): StoredOrder {
@@ -28,26 +38,31 @@ const codec = {
       memberId: text(data.memberId),
       buyerName: text(data.buyerName),
       buyerEmail: text(data.buyerEmail),
-      lines: parseJson<OrderLine[]>(data.lines, []),
+      lines: parseJson<OrderLine[]>(data.lines, []).map((line) => ({ ...OLD_LINE, ...line })),
+      fees: parseJson<OrderFee[]>(data.fees, []),
+      answers: parseJson<Answer[]>(data.answers, []),
       total: Number(data.total),
       attempts: parseJson<Attempt[]>(data.attempts, []),
       placedAt: text(data.placedAt),
       paidAt: text(data.paidAt),
       invoice: text(data.invoice),
       notes: parseJson<OrderNote[]>(data.notes, []),
-      mail: parseJson<MailLog>(data.mail, NO_MAIL),
+      stock: text(data.stock) as StockState,
+      task: text(data.task) as TaskState,
+      news: text(data.news),
+      mail: { ...NO_MAIL, ...parseJson<Partial<MailLog>>(data.mail, {}) },
     }
   },
   write(order: StoredOrder): Record<string, unknown> {
-    const mailDue = order.mail.buyer === 'due' || order.mail.seller === 'due'
     return {
       ...order,
       lines: JSON.stringify(order.lines),
+      fees: JSON.stringify(order.fees),
+      answers: JSON.stringify(order.answers),
       attempts: JSON.stringify(order.attempts),
       notes: JSON.stringify(order.notes),
       mail: JSON.stringify(order.mail),
-      // What the hourly round looks for: an email to send again, or an invoice that was never numbered.
-      unfinished: mailDue || (order.status === 'delivered' && !order.invoice),
+      unfinished: isUnfinished(order),
     }
   },
 }
@@ -55,6 +70,7 @@ const codec = {
 export interface OrderFilter {
   status?: OrderStatus
   mode?: PaymentMode
+  task?: TaskState
   /** Part of an order number, invoice number, or the buyer's email or name. */
   search?: string
 }
@@ -65,7 +81,7 @@ export function createOrderStore(collection: Collection) {
   const newestFirst = (orders: StoredOrder[]) => orders.sort((a, b) => (a.placedAt < b.placedAt ? 1 : -1))
   const find = async (filter: Record<string, string | boolean>) => (await listAll(collection, filter)).map(codec.read)
 
-  const where = ({ status, mode }: OrderFilter) => ({ ...(status ? { status } : {}), ...(mode ? { mode } : {}) })
+  const where = ({ status, mode, task }: OrderFilter) => ({ ...(status ? { status } : {}), ...(mode ? { mode } : {}), ...(task ? { task } : {}) })
   /** Every order the filter fits, newest first. */
   async function matching(filter: OrderFilter): Promise<StoredOrder[]> {
     const needle = filter.search?.trim().toLowerCase() ?? ''

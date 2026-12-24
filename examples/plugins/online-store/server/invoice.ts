@@ -19,7 +19,8 @@ export interface Invoice {
   /** The picture's own key, or empty. */
   logo: string
   buyer: { name: string; email: string }
-  lines: { title: string; price: number }[]
+  /** `price` is of one piece. Invoices from before version 1.2 have no quantity: it was always one. */
+  lines: { title: string; price: number; quantity?: number }[]
   total: number
   method: string
 }
@@ -49,7 +50,7 @@ export function createInvoiceStore(collection: Collection) {
             number, orderRef: order.ref, mode: order.mode, issuedAt: order.paidAt, language: config.language,
             seller: { name, address, contact, footer }, logo,
             buyer: { name: order.buyerName, email: order.buyerEmail },
-            lines: order.lines.map(({ title, price }) => ({ title, price })),
+            lines: [...order.lines.map(({ title, price, quantity }) => ({ title, price, quantity })), ...order.fees.map(({ name, amount }) => ({ title: name, price: amount }))],
             total: order.total,
             method: order.attempts.find((attempt) => attempt.state === 'paid')?.method ?? '',
           }
