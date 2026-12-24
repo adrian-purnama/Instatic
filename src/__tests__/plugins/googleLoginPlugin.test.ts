@@ -266,6 +266,7 @@ describe('Google Login plugin', () => {
     const { body } = await s.visit('/setup')
     expect(body).toContain(`${SITE}${BASE}/callback`)
     expect(body.match(/Missing/g)).toHaveLength(1)
+    expect(body).toContain(`<code>${BASE}/start</code>`)
     expect(body).not.toContain('throwaway-secret')
     s.site.url = null
     expect((await s.visit('/setup')).body).toContain('no public address')

@@ -22,15 +22,19 @@ Open **Plugins**, upload `google-login.plugin.zip` and approve it.
 One permission is marked dangerous: *Sign site members in*. That is what this
 plugin is for. It never sees passwords.
 
-### 2. Copy your website's address for Google
+### 2. Open the setup steps
 
-Open this page on your website:
+Open **Plugins → Google Login → Settings** and click the **ⓘ** next to the name. It
+shows the steps below, with your website's own address ready to copy.
+
+The same steps, and which key is still missing, are on this page of your website:
 
 ```
 https://YOUR-WEBSITE/_instatic/plugins/oursolution.google-login/setup
 ```
 
-It shows the **Authorized redirect URI**. Keep it open, you need it in step 4.
+It lists every step in Google and shows your **Authorized redirect URI**, the exact
+address with your own domain. Keep it open, you need it in step 4.
 
 ### 3. Prepare Google
 
