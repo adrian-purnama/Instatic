@@ -330,6 +330,21 @@ describe('definePlugin', () => {
     expect(definition.pack?.classes[0].id).toBe('acme.ui-kit/section')
   })
 
+  it('accepts setupSteps beside settings, and only https links in them', () => {
+    const config = {
+      id: 'acme.login', name: 'Login', version: '1.0.0', permissions: [],
+      settings: [{ id: 'key', label: 'Key', type: 'text' as const }],
+      setupSteps: [{ title: 'Create a key', text: 'At Acme.', link: { label: 'Open Acme', url: 'https://acme.example/keys' }, copy: '{site}/back' }],
+    }
+    const { manifest } = definePlugin(config)
+    expect(parsePluginManifest(manifest).setupSteps).toEqual(config.setupSteps)
+    const { settings: _settings, ...withoutSettings } = manifest
+    expect(() => parsePluginManifest(withoutSettings)).toThrow('they need `settings`')
+    for (const url of ['http://acme.example', 'javascript:alert(1)']) {
+      expect(() => parsePluginManifest({ ...manifest, setupSteps: [{ title: 'x', link: { label: 'x', url } }] })).toThrow('Invalid plugin manifest')
+    }
+  })
+
   it('carries appScopes into the manifest, as copies, and omits the field when there are none', () => {
     const appScopes = [{ name: 'read', description: 'See your purchases and plan' }]
     const definition = definePlugin({

@@ -138,7 +138,7 @@ The lists below are generated from the registry by `bun run sdk:surface`.
 | Server `api` | `api.cms.members.signInSettings`, `api.cms.content.tables.create`, `api.cms.content.tree`, `api.cms.content.getPublishedSnapshot`, `api.cms.content.republishAll`, `api.cms.media.upsert`, `api.cms.media.registerStorageAdapter`, `api.cms.media.registerUrlTransformer`, `api.cms.media.registerVariantDelegate` |
 | Editor `api` | `api.editor.fragments.canvasDropAt`, `api.editor.fragments.watchPreviewStyles`, `api.editor.toolbar.addButton`, `api.editor.panels.register`, `api.editor.store.read`, `api.editor.store.transaction`, `api.cms.storage.collection` |
 | Filters (`api.cms.hooks.filter`) | `content.entry.cells` |
-| `plugin.json` fields | `updatePublicKey`, `pack` |
+| `plugin.json` fields | `updatePublicKey`, `pack`, `setupSteps` |
 | `@instatic-cms/plugin-sdk` exports | `definePack`, `defineComponent`, `h`, `vc`, `definePluginPanel`, `definePluginCanvasOverlay`, `PLUGIN_SURFACE`, `PLUGIN_API_VERSION`, `MIN_SUPPORTED_PLUGIN_API_VERSION`, `isCompatiblePluginApiVersion`, `PLUGIN_PERMISSION_VALUES`, `PLUGIN_CAPABILITIES`, `isPluginPermission`, `permissionLabel`, `permissionDescription`, `permissionsForSurface`, `assertPluginPermission`, `SERVER_PLUGIN_LIFECYCLE_HOOKS`, `SECRET_SETTING_MASK`, `pluginSettingsDefaults`, `validatePluginSettingsDefinitions`, `validatePluginSettingsRecord`, `compilePackLayout`, `CONTENT_ACCESS_MODE_PERMISSIONS`, `OWN_CREATED_TABLES_MARKER`, `OWNER_GRANTED_TABLES_MARKER`, `STORAGE_UNIQUE_KEY_MAX_LENGTH`, `STORAGE_DUPLICATE_PREFIX`, `STORAGE_CONFLICT_PREFIX`, `PluginManifestFileSchema`, `PluginManifestSchema`, `ContentAccessModeSchema`, `ContentAccessEntrySchema`, `PluginRecordSchema`, `StorageFilterOperatorSchema`, `StorageFilterValueSchema`, `StorageListOptionsSchema`, `StorageListResultSchema`, `StorageWriteOptionsSchema`, `StorageCreateIfAbsentResultSchema`, `PluginContentFieldSchema`, `ContentTableSummarySchema`, `ContentTableSchemaSchema`, `CreateContentTableInputSchema`, `ContentEntrySchema`, `CreateContentEntryInputSchema`, `UpdateContentEntryInputSchema`, `ContentListOptionsSchema`, `ContentListResultSchema`, `ContentSearchResultSchema`, `PublishedSnapshotSchema`, `TreeOperationSchema`, `TreeMutateResultSchema`, `MediaUpsertSourceSchema`, `MediaUpsertInputSchema`, `UpsertedMediaAssetSchema`, `MediaUpsertResultSchema`, `MediaStorageUploadStepSchema`, `MediaStorageUploadPlanSchema` |
 | `@instatic-cms/plugin-sdk/host-ui` exports | `Sparkline`, `Bars`, `StackedBar`, `SkeletonBlock`, `SkeletonCards`, `SegmentedControl`, `TagPill`, `Kbd`, `ShortcutKeys` |
 | `@instatic-cms/plugin-sdk/host-hooks` exports | `useEditorStore`, `useEditorCommand`, `useCanvasNodeRect`, `useCanvasViewport`, `usePluginTableGrants`, `CANVAS_OVERLAY_LAYER_ATTRIBUTE`, `PluginContext`, `PluginContextProvider` |
@@ -1204,6 +1204,15 @@ await api.cms.settings.replace({ apiKey: 'new-value' })
 ```
 
 Settings are typed with the current manifest field kinds: `text`, `textarea`, `number`, `toggle`, `select`, `color`, `url`, and `password`. The host renders them automatically on the plugin admin page. Only string-typed settings (`text`, `textarea`, `password`, `url`, `color`, `select`) may be declared `secret: true` — the manifest parser rejects a secret toggle or number.
+
+**Setup steps.** A plugin that needs something done elsewhere first, such as keys from another service, declares `setupSteps` beside `settings`. The settings window then has an information button next to the plugin's name that shows them as a numbered list; they stay hidden until it is pressed. A step has a `title` and optionally a `text`, a `link` (https only, opens in a new tab) and a `copy` value with a Copy button. In `copy`, `{site}` becomes the website's own address. An Instatic release without the field ignores it.
+
+```ts
+setupSteps: [
+  { title: 'Create a client', text: 'Choose "Web application".', link: { label: 'Open Clients', url: 'https://console.example.com/clients' } },
+  { title: 'Add this address there', copy: '{site}/_instatic/plugins/acme.login/callback' },
+],
+```
 
 Settings writes go live immediately. When an operator saves the admin form (or the plugin calls `settings.replace`), the host persists the record, refreshes its load-time cache, pushes the merged runtime values into the running VM's mirror (an `update-settings` worker message — a no-op when the plugin isn't loaded), and only then emits the `settings.changed` hook. If that push fails, the event is not sent (a listener would read the old values) and the failure is logged. `api.cms.settings.get(...)` therefore returns the new value without a plugin reload — including inside a `settings.changed` listener.
 

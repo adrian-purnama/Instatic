@@ -61,6 +61,8 @@ interface DialogProps {
   title: ReactNode
   /** Optional pre-title eyebrow label (small, uppercased). */
   eyebrow?: ReactNode
+  /** A small control beside the title, such as an information button. */
+  titleAction?: ReactNode
   /** Body content. */
   children?: ReactNode
   /**
@@ -116,6 +118,7 @@ export function Dialog({
   onClose,
   title,
   eyebrow,
+  titleAction,
   children,
   footer,
   size = 'md',
@@ -209,9 +212,12 @@ export function Dialog({
         <header className={styles.header}>
           <div className={styles.headerText}>
             {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
-            <h2 id={titleId} className={styles.title}>
-              {title}
-            </h2>
+            <div className={styles.titleRow}>
+              <h2 id={titleId} className={styles.title}>
+                {title}
+              </h2>
+              {titleAction}
+            </div>
           </div>
           {!hideCloseButton && (
             <Button

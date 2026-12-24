@@ -543,17 +543,12 @@ globalThis.__buildApi = function buildApi() {
           assertTargetPermission('cms.members.emailStatus')
           return call('cms.members.emailStatus', [])
         },
-        // api.cms.members.signInSettings() → { signupMode, signInPage, afterSignInPage }
+        // api.cms.members.signInSettings() → { signupMode, signInPage, afterSignInPage }; no such page is null
         signInSettings: function () {
           assertTargetPermission('cms.members.signInSettings')
-          // "No such page" is null, not a missing value.
           return call('cms.members.signInSettings', []).then(function (value: unknown) {
-            const settings = value as { signupMode: string; signInPage?: string; afterSignInPage?: string }
-            return {
-              signupMode: settings.signupMode,
-              signInPage: settings.signInPage ?? null,
-              afterSignInPage: settings.afterSignInPage ?? null,
-            }
+            const { signupMode, signInPage = null, afterSignInPage = null } = value as Record<string, unknown>
+            return { signupMode, signInPage, afterSignInPage }
           })
         },
         // api.cms.members.exportProvider(async (memberId) => ({ title, data }))

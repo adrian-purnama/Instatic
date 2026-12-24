@@ -442,6 +442,7 @@ describe('CMS plugin handlers', () => {
         { id: 'apiKey', type: 'password', label: 'API key', secret: true },
         { id: 'mode', type: 'text', label: 'Mode', default: 'fast' },
       ],
+      setupSteps: [{ title: 'Create a key' }, { title: 'Add this address', copy: '{site}/back' }],
     }
 
     const install = await handleCmsRequest(
@@ -513,8 +514,11 @@ describe('CMS plugin handlers', () => {
     const getBody = await get.json() as {
       settings: Record<string, unknown>
       secretsNeedingReentry: string[]
+      setupSteps: unknown[]
     }
     expect(getBody.settings).toEqual({ apiKey: '***', mode: 'turbo' })
+    // The setup steps carry this site's own address.
+    expect(getBody.setupSteps).toEqual([{ title: 'Create a key' }, { title: 'Add this address', copy: 'http://localhost/back' }])
     expect(getBody.secretsNeedingReentry).toEqual([])
 
     // PUT that round-trips the masked GET payload unchanged keeps the stored

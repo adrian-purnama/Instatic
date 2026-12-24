@@ -70,6 +70,13 @@
     color: var(--danger);
 }
 
+.titleRow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-width: 0;
+}
+
 .title {
     margin: 0;
     overflow: hidden;

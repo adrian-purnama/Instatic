@@ -107,6 +107,7 @@ export const NETWORK_HOST_PATTERN = /^(?:\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(?:\
 // at the manifest boundary so a malicious zip can't inject arbitrary HTML or
 // filesystem-traversing icon paths.
 export const URL_PATTERN = /^https?:\/\/[^\s<>"'`]+$/
+export const HTTPS_URL_PATTERN = /^https:\/\/[^\s<>"'`]+$/
 export const EMAIL_PATTERN = /^[^\s<>"'`@]+@[^\s<>"'`@]+\.[^\s<>"'`@]+$/
 export const SPDX_PATTERN = /^[A-Za-z0-9.+-]{1,40}$/
 export const KEYWORD_PATTERN = /^[A-Za-z0-9_-]{1,30}$/

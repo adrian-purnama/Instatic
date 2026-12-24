@@ -115,6 +115,12 @@ export function parsePluginManifest(input: unknown): PluginManifest {
     )
   }
 
+  if (data.setupSteps && !data.settings?.length) {
+    throw new Error(
+      'Invalid plugin manifest: `setupSteps` are shown in the settings window, so they need `settings`.',
+    )
+  }
+
   // App scopes hand an app the signed-in member through this plugin's member
   // routes, so they need what a member route needs, and each name once.
   if (data.appScopes && data.appScopes.length > 0) {

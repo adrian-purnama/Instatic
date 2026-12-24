@@ -217,6 +217,7 @@ export const PLUGIN_SURFACE = {
     adminPages: 'stable',
     pack: 'experimental',
     settings: 'stable',
+    setupSteps: 'experimental',
   } satisfies Tiers<keyof PluginManifestFile>,
 
   /** Runtime exports of `@instatic-cms/plugin-sdk`. */

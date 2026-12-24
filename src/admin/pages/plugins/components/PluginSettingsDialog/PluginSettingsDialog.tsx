@@ -6,6 +6,8 @@
  * Flow:
  *   1. Open dialog → `getCmsPluginSettings` fetches the declared schema +
  *      the masked stored values (secrets are `'***'`).
+ *      A plugin with `setupSteps` gets an information button by its name;
+ *      the steps stay hidden until it is pressed.
  *   2. User edits form fields.
  *   3. Save → `updateCmsPluginSettings`, wrapped in `runStepUp`. The host
  *      requires a fresh step-up window for the PUT
@@ -15,7 +17,7 @@
  *   4. On success the dialog closes and notifies the parent so the plugin
  *      list can re-render with the new settings.
  */
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useAsyncResource } from '@admin/lib/useAsyncResource'
 import { Button } from '@ui/components/Button'
 import { Dialog } from '@ui/components/Dialog'
@@ -29,6 +31,7 @@ import {
 import { StepUpCancelledMessage, useStepUp } from '@admin/shared/StepUp'
 import { pluginAdminUi } from '../PluginAdminUi'
 import { getErrorMessage } from '@core/utils/errorMessage'
+import { PluginSetupGuide, PluginSetupGuideButton } from './PluginSetupGuide'
 
 // ---------------------------------------------------------------------------
 // Module-level helper — extracted so the React Compiler can auto-memoize the
@@ -105,6 +108,10 @@ export function PluginSettingsDialog({
     setValues({ ...data.settings })
   }
 
+  const guideId = useId()
+  const [guideOpen, setGuideOpen] = useState(false)
+  const setupSteps = data?.setupSteps ?? []
+
   const [saving, setSaving] = useState(false)
   // Save errors are surfaced under a different alert title than the load error
   // so the operator can tell whether reading the current settings or persisting
@@ -135,6 +142,9 @@ export function PluginSettingsDialog({
       onClose={saving ? () => {} : onClose}
       eyebrow="Plugin settings"
       title={pluginName}
+      titleAction={setupSteps.length > 0 && (
+        <PluginSetupGuideButton open={guideOpen} controls={guideId} onToggle={() => setGuideOpen(!guideOpen)} />
+      )}
       size="lg"
       loading={loading}
       footer={
@@ -169,6 +179,7 @@ export function PluginSettingsDialog({
           {`The server's encryption key changed since these values were saved. Re-enter: ${reentryLabels(data.secretsNeedingReentry, schema)}.`}
         </pluginAdminUi.Alert>
       )}
+      {guideOpen && setupSteps.length > 0 && <PluginSetupGuide id={guideId} steps={setupSteps} />}
       {!loading && !loadError && schema && schema.length === 0 && (
         <pluginAdminUi.EmptyState
           title="No settings declared"

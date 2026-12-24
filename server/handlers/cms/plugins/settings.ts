@@ -6,6 +6,7 @@
  *       an encrypted row exists, `''` when not. Fields whose stored row was
  *       encrypted with a different master key are listed in
  *       `secretsNeedingReentry` so the form can prompt for re-entry.
+ *       `setupSteps` are the manifest's, with the site's address filled in.
  *   PUT /admin/api/cms/plugins/:id/settings — validate, then hand off to
  *       `persistAndSyncPluginSettings`, which persists (secret fields split
  *       into the encrypted `plugin_secrets` table: `'***'` preserves, a new
@@ -21,7 +22,8 @@ import {
   listPluginSecretStates,
   PluginSecretError,
 } from '../../../repositories/pluginSecrets'
-import { validatePluginSettingsRecord, type PluginSettingsValues } from '@core/plugin-sdk'
+import { validatePluginSettingsRecord, type PluginSettingsValues, type PluginSetupStep } from '@core/plugin-sdk'
+import { configuredPublicOrigin } from '../../../auth/security'
 import { persistAndSyncPluginSettings } from '../../../plugins/host/settingsSync'
 import { badRequest, jsonResponse, methodNotAllowed, readValidatedBody } from '../../../http'
 import { Type } from '@core/utils/typeboxHelpers'
@@ -57,6 +59,7 @@ export async function handlePluginSettings(
       schema: declared,
       settings: projectSecretSettings(declared, plugin.settings, states),
       secretsNeedingReentry: secretsNeedingReentry(states),
+      setupSteps: setupStepsFor(plugin.manifest.setupSteps ?? [], configuredPublicOrigin() ?? new URL(req.url).origin),
     })
   }
 
@@ -107,6 +110,10 @@ export async function handlePluginSettings(
   }
 
   return methodNotAllowed()
+}
+
+function setupStepsFor(steps: PluginSetupStep[], origin: string): PluginSetupStep[] {
+  return steps.map((step) => (step.copy ? { ...step, copy: step.copy.replaceAll('{site}', () => origin) } : step))
 }
 
 function secretsNeedingReentry(

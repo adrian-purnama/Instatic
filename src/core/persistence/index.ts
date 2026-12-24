@@ -55,6 +55,7 @@ export type {
   PluginSettingsRecord,
   PluginSettingsSchema,
   PluginSettingsValue,
+  PluginSetupSteps,
 } from './cmsPlugins'
 export {
   createCmsPluginResourceRecord,

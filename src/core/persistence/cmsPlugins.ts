@@ -47,6 +47,7 @@ const PluginSettingsEnvelope = Type.Object(
     schema: Type.Optional(Type.Unknown()),
     settings: Type.Optional(Type.Unknown()),
     secretsNeedingReentry: Type.Optional(Type.Array(Type.String())),
+    setupSteps: Type.Optional(Type.Array(Type.Unknown())),
   },
   { additionalProperties: true },
 )
@@ -226,11 +227,13 @@ export async function installCmsPluginPack(
 export type PluginSettingsValue = string | number | boolean
 export type PluginSettingsRecord = Record<string, PluginSettingsValue>
 export type PluginSettingsSchema = NonNullable<PluginManifest['settings']>
+export type PluginSetupSteps = NonNullable<PluginManifest['setupSteps']>
 
 interface CmsPluginSettingsResponse {
   schema: PluginSettingsSchema
   settings: PluginSettingsRecord
   secretsNeedingReentry: string[]
+  setupSteps: PluginSetupSteps
 }
 
 export async function getCmsPluginSettings(
@@ -247,6 +250,7 @@ export async function getCmsPluginSettings(
     schema: (body.schema as PluginSettingsSchema | undefined) ?? [],
     settings: (body.settings as PluginSettingsRecord | undefined) ?? {},
     secretsNeedingReentry: body.secretsNeedingReentry ?? [],
+    setupSteps: (body.setupSteps as PluginSetupSteps | undefined) ?? [],
   }
 }
 

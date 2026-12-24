@@ -52,6 +52,7 @@ import {
   SETTING_ID_PATTERN,
   SINGLE_LINE_PATTERN,
   SPDX_PATTERN,
+  HTTPS_URL_PATTERN,
   URL_PATTERN,
 } from './patterns'
 
@@ -663,6 +664,22 @@ const PluginAppScopeSchema = Type.Object({
 }, { additionalProperties: false })
 export type PluginAppScope = Static<typeof PluginAppScopeSchema>
 
+/** One step of the setup guide in the plugin's settings window. See `setupSteps` on the manifest. */
+const PluginSetupStepSchema = Type.Object({
+  /** What to do, in a few words: "Create a client". */
+  title: Type.String({ minLength: 1, maxLength: 80 }),
+  /** One or two plain sentences of detail. */
+  text: Type.Optional(Type.String({ minLength: 1, maxLength: 300 })),
+  /** Where the step happens. Opens in a new tab. */
+  link: Type.Optional(Type.Object({
+    label: Type.String({ minLength: 1, maxLength: 40 }),
+    url: Type.String({ pattern: HTTPS_URL_PATTERN.source, maxLength: 500 }),
+  }, { additionalProperties: false })),
+  /** A value to copy. `{site}` becomes the website's own address, without a trailing slash. */
+  copy: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
+}, { additionalProperties: false })
+export type PluginSetupStep = Static<typeof PluginSetupStepSchema>
+
 /**
  * Where each of the plugin's bundles sits inside the package. Written by
  * `instatic-plugin build` from the source layout; authors do not declare it.
@@ -826,6 +843,15 @@ export const PluginManifestFileSchema = Type.Object({
    * `PluginSettingDefinition`, a union over the eight supported field types.
    */
   settings: Type.Optional(Type.Array(PluginSettingDefinitionSchema, { maxItems: 50 })),
+  /**
+   * How to set the plugin up, for a plugin that needs something done
+   * elsewhere first, such as keys from another service. The settings window
+   * keeps the steps behind an information button. Needs `settings`. An
+   * Instatic release without this field ignores it.
+   *
+   * @experimental May change in any minor release.
+   */
+  setupSteps: Type.Optional(Type.Array(PluginSetupStepSchema, { minItems: 1, maxItems: 12 })),
 })
 export type PluginManifestFile = Static<typeof PluginManifestFileSchema>
 
