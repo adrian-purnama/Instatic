@@ -2,7 +2,8 @@
 
 Adds Umami's script to every public page. Paste the tracking code Umami gives
 you (the whole `<script>` line) in the plugin's settings. For replays and
-heatmaps, turn them on in Umami and paste the recorder code too.
+heatmaps, turn them on in Umami and paste the recorder code too. The steps are
+behind the ⓘ in the settings, on Instatic `1.0.0-fedier.11` or newer.
 
 - Only the script address and website ID are taken from what is pasted. Other
   code in it never reaches a page.
