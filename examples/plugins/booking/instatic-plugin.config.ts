@@ -25,7 +25,7 @@ function email(key: string, label: string, description: string, words: { id: [st
 export default definePlugin({
   id: 'oursolution.booking',
   name: 'OurSolution Booking',
-  version: '1.0.0',
+  version: '1.0.1',
   description: 'Visitors book your tables, rooms or courts on a map of your place, by time or by night. A down payment goes through your own Midtrans account. Rupiah only.',
   icon: 'icon.svg',
   permissions: [
@@ -47,7 +47,9 @@ export default definePlugin({
   memberDataExport: true,
   frontend: {
     assets: [
-      { kind: 'script', src: 'frontend/booking.js', placement: 'head-end', strategy: 'defer' },
+      // A module has names of its own. As a plain script it shares them with the
+      // other plugins on the page, and Online Store's `ask` would replace ours.
+      { kind: 'script', src: 'frontend/booking.js', placement: 'head-end', strategy: 'module' },
       { kind: 'style-inline', placement: 'head', content: BOOKING_CSS },
     ],
     // Midtrans' payment window: its script, and the frame that script opens.

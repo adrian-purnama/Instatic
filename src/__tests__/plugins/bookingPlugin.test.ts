@@ -1,6 +1,7 @@
 /** The Booking example plugin: who gets a place, what is paid for it, and what happens when things go wrong. */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { createVenue, member, SITE, type BookingHarness } from '../helpers/bookingHarness'
+import plugin from '../../../examples/plugins/booking/instatic-plugin.config'
 import { DEFAULT_CONFIG, configProblem, readConfig } from '../../../examples/plugins/booking/shared/config'
 import { duration, period, timer } from '../../../examples/plugins/booking/shared/format'
 import { floorProblem, readFloor } from '../../../examples/plugins/booking/shared/places'
@@ -583,5 +584,12 @@ describe('the rules themselves', () => {
     expect(duration(90, 'id')).toBe('1 jam 30 menit')
     expect(period(at('14:00'), at('12:00', '2027-01-10'), 7, 'en')).toBe('8 January 2027, 14:00 - 10 January 2027, 12:00')
     expect(period(at('23:00'), at('25:00'), 7, 'id')).toBe('8 Januari 2027, 23:00 - 01:00')
+  })
+})
+
+describe('The Booking script on a page', () => {
+  it('is a module, so another plugin cannot replace its functions', () => {
+    const scripts = plugin.manifest.frontend!.assets!.filter((asset) => asset.kind === 'script')
+    expect(scripts.map((asset) => [asset.src, asset.strategy])).toEqual([['frontend/booking.js', 'module']])
   })
 })
