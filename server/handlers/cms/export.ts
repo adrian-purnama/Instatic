@@ -27,6 +27,7 @@ import { attachmentArchivePath, type BundleAttachment } from '@core/data/attachm
  *   tables       — comma-separated table ids (GET) or string[] (POST); default all
  *   rowIds       — comma-separated row ids (GET) or string[] (POST); default all
  *   includeMedia — `1`/`0` (GET) or boolean (POST); default false
+ *   usedMediaOnly — boolean (POST only); embed only media the export refers to
  *   includeSite  — `1`/`0` (GET, default 1) or boolean (POST, default true)
  *
  * Requires the `data.export` capability — split out of `site.read` in
@@ -158,6 +159,7 @@ export async function handleExportRoute(
   // otherwise each entry names a table and, optionally, a row subset.
   let selections: { tableId: string; rowIds?: string[] }[] | undefined
   let includeMedia: boolean
+  let usedMediaOnly = false
   let includeSite: boolean
   let includeMediaFolders: boolean
   let includeRedirects: boolean
@@ -173,6 +175,7 @@ export async function handleExportRoute(
     }
     selections = exportReq.tables
     includeMedia = exportReq.includeMedia ?? false
+    usedMediaOnly = exportReq.usedMediaOnly ?? false
     includeSite = exportReq.includeSite ?? true
     includeMediaFolders = exportReq.includeMediaFolders ?? true
     includeRedirects = exportReq.includeRedirects ?? true
@@ -282,7 +285,8 @@ export async function handleExportRoute(
     // Media is embedded only when requested AND an uploads dir is configured —
     // both the estimate and the real export gate on this so they stay in sync.
     const wantMedia = includeMedia && Boolean(options.uploadsDir)
-    const assets = wantMedia ? await listMediaAssetsForExport(db) : []
+    const library = wantMedia ? await listMediaAssetsForExport(db) : []
+    const assets = usedMediaOnly ? selectUsedMedia(library, selection) : library
     const archiveAssets = wantMedia && options.uploadsDir
       ? await resolveArchiveAssets(assets, options.uploadsDir)
       : []
@@ -296,6 +300,33 @@ export async function handleExportRoute(
     await privateFiles.cleanup()
     throw err
   }
+}
+
+/**
+ * Keep the assets the exported data names, by id or by file name (stored names
+ * carry a unique prefix). Media can be named in any prop, cell, style rule or
+ * script, so this matches the manifest's text rather than walking each shape.
+ */
+function selectUsedMedia(library: ExportableAsset[], selection: ExportSelection): ExportableAsset[] {
+  // A published snapshot holds every page of the site: count only exported ones.
+  const rowIds = new Set(selection.rows.map((row) => row.id))
+  const snapshots = selection.publication.snapshots.map((snapshot) => ({
+    ...snapshot,
+    site: { ...snapshot.site, pages: snapshot.site.pages.filter((page) => rowIds.has(page.id)) },
+  }))
+  const text = JSON.stringify(buildArchiveManifest(
+    { ...selection, publication: { ...selection.publication, snapshots } },
+    undefined,
+  ))
+  // A loop over the library shows files without naming them.
+  if (text.includes('"site.media"')) return library
+
+  const names = new Set(text.split(/[\s"'`\\/()[\]{}<>?#,;:&=|]+/))
+  return library.filter((asset) =>
+    names.has(asset.id) ||
+    [asset.publicPath, ...asset.variants.map((variant) => variant.path)]
+      .some((path) => names.has(path.slice(path.lastIndexOf('/') + 1))),
+  )
 }
 
 /**

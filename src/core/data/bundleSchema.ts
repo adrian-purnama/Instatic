@@ -203,6 +203,10 @@ export const ExportRequestSchema = Type.Object({
   tables: Type.Optional(Type.Array(TableSelectionSchema)),
   /** Embed media asset bytes in the bundle (increases bundle size). Default false. */
   includeMedia: Type.Optional(Type.Boolean()),
+  /** With `includeMedia`, embed only the assets the exported data refers to.
+   *  The library is shared by every branch, so this is how a branch export
+   *  leaves out the other branches' files. Default false (whole library). */
+  usedMediaOnly: Type.Optional(Type.Boolean()),
   /** Include the site shell (breakpoints, settings, classes, files, runtime).
    *  Default true. Set to false for content-only exports. */
   includeSite: Type.Optional(Type.Boolean()),

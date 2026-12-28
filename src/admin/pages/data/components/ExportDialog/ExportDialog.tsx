@@ -11,17 +11,19 @@
  * Content tables are fully granular: opening a table shows a checklist of its
  * rows (pages, posts, components, …) so the operator can include or exclude
  * individual entries, with per-table All / None. Shell, media, folders and
- * redirects are all-or-nothing toggles.
+ * redirects are on/off toggles; media can also be narrowed to the files the
+ * export uses, because the library is shared by every branch.
  *
  * Credentials (user passwords, AI keys) and instance-runtime state (sessions,
  * audit logs) are intentionally NOT part of a portable bundle — see
  * `@core/data/bundleSchema`.
  */
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '@ui/components/Button'
 import { Checkbox } from '@ui/components/Checkbox'
 import { Dialog } from '@ui/components/Dialog'
+import { SegmentedControl } from '@ui/components/SegmentedControl'
 import { Switch } from '@ui/components/Switch'
 import { pushToast } from '@ui/components/Toast'
 import { assignRailAccents, railTintVar } from '@ui/railAccent'
@@ -156,6 +158,11 @@ async function runExport(
   }
 }
 
+const MEDIA_SCOPE_OPTIONS = [
+  { value: 'all', label: 'All files' },
+  { value: 'used', label: 'Only files this export uses' },
+] as const
+
 const CATEGORY_ICON: Record<CategoryKind, typeof Settings2SolidIcon> = {
   shell: Settings2SolidIcon,
   table: DatabaseSolidIcon,
@@ -179,6 +186,7 @@ export function ExportDialog({
   // ── Selection state ───────────────────────────────────────────────────────
   const [siteShell, setSiteShell] = useState(true)
   const [includeMedia, setIncludeMedia] = useState(true)
+  const [usedMediaOnly, setUsedMediaOnly] = useState(false)
   const [includeMediaFolders, setIncludeMediaFolders] = useState(true)
   const [includeRedirects, setIncludeRedirects] = useState(true)
   const [picks, setPicks] = useState<Map<string, TablePick>>(
@@ -208,6 +216,7 @@ export function ExportDialog({
     if (open) {
       setSiteShell(true)
       setIncludeMedia(true)
+      setUsedMediaOnly(false)
       setIncludeMediaFolders(true)
       setIncludeRedirects(true)
       setPicks(initialPicks(tables, initialScope, activeTableId, selectedRowIds))
@@ -275,6 +284,7 @@ export function ExportDialog({
   const request: ExportRequest = {
     tables: tableSelections,
     includeMedia,
+    ...(usedMediaOnly ? { usedMediaOnly } : {}),
     includeSite: siteShell,
     includeMediaFolders,
     includeRedirects,
@@ -303,7 +313,8 @@ export function ExportDialog({
       id: 'media',
       kind: 'media',
       label: 'Media library',
-      count: summary?.media ?? null,
+      // The library total does not say how many files the export uses.
+      count: usedMediaOnly ? null : summary?.media ?? null,
       available: summary === null || summary.media > 0,
       included: includeMedia,
     },
@@ -334,6 +345,7 @@ export function ExportDialog({
   const isFullExport =
     includedCount === selectableCount &&
     selectableCount > 0 &&
+    !usedMediaOnly &&
     tables.every((t) => (picks.get(t.id) ?? 'all') === 'all')
 
   const canExport = includedCount > 0 && !exporting
@@ -471,7 +483,17 @@ export function ExportDialog({
             <SimpleDetail
               category={active}
               onToggle={(next) => setSimpleIncluded(active.kind, next)}
-            />
+            >
+              {active.kind === 'media' && active.available && (
+                <SegmentedControl
+                  value={usedMediaOnly ? 'used' : 'all'}
+                  options={MEDIA_SCOPE_OPTIONS}
+                  onChange={(next) => setUsedMediaOnly(next === 'used')}
+                  disabled={!active.included}
+                  aria-label="Media files to export"
+                />
+              )}
+            </SimpleDetail>
           ) : null}
 
           {error && (
@@ -553,15 +575,17 @@ function TableDetail({ table, tint, pick, rows, loading, onToggleRow, onAll, onN
 }
 
 // ---------------------------------------------------------------------------
-// SimpleDetail — all-or-nothing categories (shell, media, folders, redirects)
+// SimpleDetail — on/off categories (shell, media, folders, redirects)
 // ---------------------------------------------------------------------------
 
 interface SimpleDetailProps {
   category: ExportCategory & { tint: string }
   onToggle: (next: boolean) => void
+  /** Extra control between the header and the facts. */
+  children?: ReactNode
 }
 
-function SimpleDetail({ category, onToggle }: SimpleDetailProps) {
+function SimpleDetail({ category, onToggle, children }: SimpleDetailProps) {
   const Icon = CATEGORY_ICON[category.kind]
   const meta = detailMeta(category)
 
@@ -583,6 +607,8 @@ function SimpleDetail({ category, onToggle }: SimpleDetailProps) {
           aria-label={`Include ${category.label} in export`}
         />
       </div>
+
+      {children}
 
       {meta.lines.length > 0 && (
         <ul className={styles.factList} data-off={!category.included || undefined}>

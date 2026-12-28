@@ -13,7 +13,7 @@
  * @see docs/plans/2026-05-19-site-transfer-ux.md
  */
 
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { describe, test, expect, beforeAll, beforeEach, afterEach } from 'bun:test'
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -39,6 +39,11 @@ import { BUNDLE_ARCHIVE_MANIFEST_PATH } from '@core/data/bundleArchive'
 import type { DbClient } from '../../../server/db/client'
 import type { SiteShell } from '@core/page-tree'
 import { MAIN_SCOPE } from '../../../server/branches/scope'
+import { forkBranch } from '../../../server/branches/fork'
+import { publishDraftSite } from '../../../server/publish/publishSite'
+import { pageToCells } from '@core/data/pageFromRow'
+import { makeNode, makePage } from '../fixtures'
+import '@modules/base'
 
 // ---------------------------------------------------------------------------
 // Minimal valid site shell for seeding
@@ -554,5 +559,107 @@ describe('handleExportRoute — POST /export/estimate with embedded media', () =
     } finally {
       await rm(uploadsDir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('handleExportRoute — POST { usedMediaOnly: true }', () => {
+  let mediaDb: DbClient
+  let mediaCookie: string
+  let uploadsDir: string
+
+  beforeEach(async () => {
+    mediaDb = createSqliteClient(':memory:')
+    await runMigrations(mediaDb, sqliteMigrations)
+    mediaCookie = await seedAuth(mediaDb)
+    uploadsDir = await mkdtemp(join(tmpdir(), 'instatic-export-used-media-'))
+    for (const name of ['theme', 'main', 'branch', 'by-id', 'unused']) {
+      await writeFile(join(uploadsDir, `x1-${name}.png`), name)
+      await createMediaAsset(mediaDb, {
+        id: `asset-${name}`,
+        filename: `${name}.png`,
+        mimeType: 'image/png',
+        sizeBytes: name.length,
+        storagePath: `x1-${name}.png`,
+        publicPath: `/uploads/x1-${name}.png`,
+        uploadedByUserId: null,
+        storageAdapterId: '',
+        externallyHosted: false,
+      })
+    }
+  })
+
+  afterEach(async () => {
+    await rm(uploadsDir, { recursive: true, force: true })
+  })
+
+  /** Exported asset ids, checked against the archive's files and the estimate. */
+  async function exportedMedia(request: Record<string, unknown>): Promise<string[]> {
+    const body = { includeMedia: true, usedMediaOnly: true, ...request }
+    const post = (path: string) =>
+      handleExportRoute(makePostRequest(path, mediaCookie, body), mediaDb, MAIN_SCOPE, { uploadsDir })
+
+    const download = (await post('/admin/api/cms/export'))!
+    const size = (await download.clone().arrayBuffer()).byteLength
+    const { bundle, entries } = await readExportArchive(download)
+    const media = bundle.media ?? []
+    expect(Object.keys(entries).filter((path) => path.startsWith('media/')).sort())
+      .toEqual(media.map((asset) => `media/${asset.storagePath}`).sort())
+    const estimate = JSON.parse(await (await post('/admin/api/cms/export/estimate'))!.text())
+    expect(estimate).toEqual({ bytes: size })
+    return media.map((asset) => asset.id).sort()
+  }
+
+  function imagePage(id: string, src: string) {
+    return makePage({
+      id,
+      slug: id,
+      title: id,
+      nodes: {
+        root: makeNode({ id: 'root', moduleId: 'base.body', children: ['image'] }),
+        image: makeNode({ id: 'image', moduleId: 'base.image', props: { src } }),
+      },
+    })
+  }
+
+  test('keeps only the files the exported branch names', async () => {
+    await saveDraftSite(mediaDb, MAIN_SCOPE, {
+      ...TEST_SHELL,
+      files: [{ id: 'css', path: 'site.css', type: 'style', content: 'body{background:url(/uploads/x1-theme.png)}', createdAt: 1, updatedAt: 1 }],
+    })
+    await forkBranch(mediaDb, { id: 'redesign', name: 'Redesign', fromBranchId: 'main', createdByUserId: null })
+    const branch = { branchId: 'redesign' }
+    await createDataRow(mediaDb, MAIN_SCOPE, {
+      tableId: 'posts', slug: 'on-main', cells: { title: 'Main', body: '![](https://site.test/uploads/x1-main.png)' },
+    })
+    await createDataRow(mediaDb, branch, {
+      tableId: 'posts', slug: 'on-branch', cells: { title: 'Branch', body: '<img src="/uploads/x1-branch.png">', featuredMedia: 'asset-by-id' },
+    })
+
+    expect(await exportedMedia({})).toEqual(['asset-main', 'asset-theme'])
+    expect(await exportedMedia({ branchId: 'redesign' })).toEqual(['asset-branch', 'asset-by-id', 'asset-theme'])
+    expect(await exportedMedia({ branchId: 'redesign', usedMediaOnly: false })).toHaveLength(5)
+  })
+
+  test('leaves out files only an unselected published page uses', async () => {
+    for (const page of [imagePage('one', '/uploads/x1-main.png'), imagePage('two', '/uploads/x1-unused.png')]) {
+      await createDataRow(mediaDb, MAIN_SCOPE, { id: page.id, tableId: 'pages', slug: page.slug, cells: pageToCells(page) })
+    }
+    await publishDraftSite(mediaDb, 'test-owner')
+
+    expect(await exportedMedia({ tables: [{ tableId: 'pages', rowIds: ['one'] }] })).toEqual(['asset-main'])
+  })
+
+  test('keeps the whole library when a loop lists it', async () => {
+    const page = makePage({
+      id: 'gallery',
+      slug: 'gallery',
+      nodes: {
+        root: makeNode({ id: 'root', moduleId: 'base.body', children: ['loop'] }),
+        loop: makeNode({ id: 'loop', moduleId: 'base.loop', props: { sourceId: 'site.media' } }),
+      },
+    })
+    await createDataRow(mediaDb, MAIN_SCOPE, { id: page.id, tableId: 'pages', slug: page.slug, cells: pageToCells(page) })
+
+    expect(await exportedMedia({})).toHaveLength(5)
   })
 })

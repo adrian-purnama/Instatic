@@ -286,6 +286,28 @@ describe('ExportDialog', () => {
     await waitFor(() => { expect(screen.getByText(/~12 KB/i)).toBeTruthy() })
   })
 
+  it('media can be narrowed to the files the export uses', async () => {
+    const requests: { usedMediaOnly?: boolean }[] = []
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url === '/admin/api/cms/export/estimate') requests.push(JSON.parse((init?.body as string) ?? '{}'))
+      return defaultFetch()(input)
+    }
+
+    render(<ExportDialog open={true} onClose={() => {}} tables={[POSTS_TABLE]} />)
+    await waitFor(() => { expect(requests).toHaveLength(1) })
+    expect(requests[0]).not.toHaveProperty('usedMediaOnly')
+
+    const mediaSwitch = openCategory('Media library')
+    const used = screen.getByRole('button', { name: /only files this export uses/i }) as HTMLButtonElement
+    fireEvent.click(used)
+    await waitFor(() => { expect(requests.at(-1)?.usedMediaOnly).toBe(true) })
+    expect(screen.queryByText(/re-imports into a fresh instance identically/i)).toBeNull()
+
+    fireEvent.click(mediaSwitch)
+    expect(used.disabled).toBe(true)
+  })
+
   it("initialScope='selected' pre-narrows the active table to the grid selection", () => {
     render(
       <ExportDialog

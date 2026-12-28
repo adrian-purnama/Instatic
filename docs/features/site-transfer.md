@@ -142,6 +142,7 @@ GET accepts filter options as query-string params. POST accepts either a JSON bo
   // this array is not exported at all.
   tables?:              { tableId: string; rowIds?: string[] }[]
   includeMedia?:        boolean     // include media files; default: false (the dialog sends true)
+  usedMediaOnly?:       boolean     // with includeMedia: only the files the exported data refers to; default: false
   includeSite?:         boolean     // include site shell; default: true
   includeMediaFolders?: boolean     // include the folder tree + asset membership; default: true
   includeRedirects?:    boolean     // include published-URL redirects; default: true
@@ -150,6 +151,8 @@ GET accepts filter options as query-string params. POST accepts either a JSON bo
 ```
 
 The redesigned **Export site** dialog defaults every category on and content tables to all rows, so its one-click action is a complete full-site export. Opening a content table reveals a **per-row checklist** (pages, posts, components, …) with per-table All / None, so an operator can include or exclude individual entries; the dialog then sends that table with an explicit `rowIds` subset. A table left untouched is sent with no `rowIds` (the whole table) and never needs its rows fetched. `GET` supports whole-table selection only (`?tables=posts,pages`); row-level subsets are POST-only.
+
+The media library is shared by every branch, so a branch export carries the whole library by default. **Media library → Only files this export uses** sends `usedMediaOnly`, which keeps an asset only when the exported shell, rows or publication history name its id or its file (or a variant's file). On main that includes older published versions and the published theme. A loop over the library (`site.media`) names no files, so an export holding one keeps the whole library. A script that builds a file address from pieces is not detected. Folders are not narrowed. `usedMediaOnly` is POST-only.
 
 The form field exists for the admin dialog's native attachment download path. It preserves row-level POST selection without forcing the returned bundle through a JS `Blob`.
 
